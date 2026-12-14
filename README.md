@@ -36,6 +36,7 @@ Don't install the original edition's packages over this one. If something doesn'
 ### Quests and objectives
 - Quests, objectives, creatures and objects are recognized by ID. This fixes mix-ups between quests, creatures or objects that share a name.
 - On Turtle WoW, the server's list of completed quests is added to your history. Nothing is removed from it.
+- The quest log's Show button opens the zone with the quest's objectives and briefly highlights its markers.
 - Tooltips on the tracker and map icons show which nearby group members are on the same quest, even if they don't use pfQuest.
 
 ### Settings and interface

@@ -1,5 +1,11 @@
 # pfQuest base patch notes
 
+## 0.2.0-beta.6-classicapi.2 — 2026-12-14
+
+- The quest log's Show button opens the zone with the quest's unfinished objectives again, instead of the zone of its turn-in. Completed quests still open the turn-in zone.
+- Show makes the quest's markers pulse for a few seconds and fades the others meanwhile. It can be turned off on the Map & Minimap settings page.
+- The map can open zones whose name differs between the game and the database, such as the Timbermaw tunnels.
+
 ## 0.2.0-beta.6-classicapi.1 — 2026-12-14
 
 - Requires ClassicAPI as well as HearthDB. Without them the addon stays off and says why.

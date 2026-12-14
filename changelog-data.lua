@@ -1,6 +1,11 @@
 if PFQUEST_CLASSICAPI_MISSING then return end
 -- Published history and explicitly labeled development notes.
 pfQuestChangelog:Register("pfQuest", {
+{ ["version"] = "0.2.0-beta.6-classicapi.2", ["date"] = "2026-12-14", ["update"] = "classicapi.2", ["notes"] = {
+"The quest log's Show button opens the zone with the quest's unfinished objectives again, instead of the zone of its turn-in. Completed quests still open the turn-in zone.",
+"Show makes the quest's markers pulse for a few seconds and fades the others meanwhile. It can be turned off on the Map & Minimap settings page.",
+"The map can open zones whose name differs between the game and the database, such as the Timbermaw tunnels."
+} },
 { ["version"] = "0.2.0-beta.6-classicapi.1", ["date"] = "2026-12-14", ["update"] = "classicapi.1", ["notes"] = {
 "Requires ClassicAPI as well as HearthDB. Without them the addon stays off and says why.",
 "Settings moved to Game Menu > AddOn Options > pfQuest and apply as you change them.",
