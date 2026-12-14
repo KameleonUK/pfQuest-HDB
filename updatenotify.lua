@@ -1,23 +1,23 @@
 if PFQUEST_CLASSICAPI_MISSING then return end
+-- Same scheme as pfQuest-turtle: alpha < beta < rc < release.
+local stages = { alpha = 0, beta = 3000, rc = 6000 }
 local function ParseVersion(label)
   label = tostring(label or "")
-  local _, _, major, minor, patch, alpha = string.find(
-    label, "^(%d+)%.(%d+)%.(%d+)%-alpha%.(%d+)$"
+  local _, _, major, minor, patch, stage, sequence = string.find(
+    label, "^(%d+)%.(%d+)%.(%d+)%-(%a+)%.(%d+)$"
   )
+  local rank
   if major then
-    return tonumber(major) * 100000000
-      + tonumber(minor) * 1000000
-      + tonumber(patch) * 10000
-      + tonumber(alpha)
+    rank, sequence = stages[stage], tonumber(sequence)
+    if not rank or sequence > 999 then return nil end
+    rank = rank + sequence
+  else
+    _, _, major, minor, patch = string.find(label, "^(%d+)%.(%d+)%.(%d+)$")
+    if not major then return nil end
+    rank = 9999
   end
-
-  _, _, major, minor, patch = string.find(label, "^(%d+)%.(%d+)%.(%d+)$")
-  if major then
-    return tonumber(major) * 100000000
-      + tonumber(minor) * 1000000
-      + tonumber(patch) * 10000
-      + 9999
-  end
+  return tonumber(major) * 100000000 + tonumber(minor) * 1000000
+    + tonumber(patch) * 10000 + rank
 end
 
 local function SafeSendAddonMessage(prefix, text, channel)
@@ -66,11 +66,11 @@ versioncheck:SetScript("OnEvent", function()
   local availableLabel = pfQuest_config.latestHDB
   local availableVersion = ParseVersion(availableLabel)
   if availableVersion and availableVersion > localVersion and not displayed then
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest |cff00aeff[HDB]|r update available")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest |cff00aeff[HDB]|r: the original author has a newer version")
     DEFAULT_CHAT_FRAME:AddMessage(
       "Current: |cff66ccff" .. localLabel .. "|r -> Available: |cff66ccff" .. availableLabel .. "|r"
     )
-    DEFAULT_CHAT_FRAME:AddMessage("Download: |cff66ccff" .. releaseURL .. "|r")
+    DEFAULT_CHAT_FRAME:AddMessage("This is the ClassicAPI edition. Do not install that version over it: |cff66ccff" .. releaseURL .. "|r")
     displayed = true
   end
 end)

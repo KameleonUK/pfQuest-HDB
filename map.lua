@@ -55,26 +55,6 @@ end)
 local validmaps = setmetatable({}, { __mode = "kv" })
 local rgbcache = setmetatable({}, { __mode = "kv" })
 local minimap_sizes = pfDB["minimap"]
-local minimap_zoom = {
-  [0] = {
-    [0] = 300,
-    [1] = 240,
-    [2] = 180,
-    [3] = 120,
-    [4] = 80,
-    [5] = 50,
-  },
-
-  [1] = {
-    [0] = 466 + 2 / 3,
-    [1] = 400,
-    [2] = 333 + 1 / 3,
-    [3] = 266 + 2 / 6,
-    [4] = 200,
-    [5] = 133 + 1 / 3,
-  },
-}
-
 local unifiedcache = {}
 
 -- used to store/cache combined meta data across nodes of
@@ -129,27 +109,6 @@ local function GetLayerByTexture(tex)
   else
     return 1
   end
-end
-
-local function minimap_indoor()
-  local tempzoom = 0
-  local state = 1
-  if GetCVar("minimapZoom") == GetCVar("minimapInsideZoom") then
-    if GetCVar("minimapInsideZoom") + 0 >= 3 then
-      pfMap.drawlayer:SetZoom(pfMap.drawlayer:GetZoom() - 1)
-      tempzoom = 1
-    else
-      pfMap.drawlayer:SetZoom(pfMap.drawlayer:GetZoom() + 1)
-      tempzoom = -1
-    end
-  end
-
-  if GetCVar("minimapInsideZoom") + 0 == pfMap.drawlayer:GetZoom() then
-    state = 0
-  end
-
-  pfMap.drawlayer:SetZoom(pfMap.drawlayer:GetZoom() + tempzoom)
-  return state
 end
 
 local function str2rgb(text)
@@ -263,8 +222,6 @@ pfMap.dirtyMinimapNodes = {}
 -- whether the current zone has pending writes without scanning all dirtyNodes.
 pfMap.dirtyMaps = {}
 
-pfMap.minimap_indoor = minimap_indoor
-pfMap.minimap_zoom = minimap_zoom
 pfMap.minimap_sizes = minimap_sizes
 
 pfMap.tooltip = CreateFrame("Frame", "pfMapTooltip", GameTooltip)
@@ -372,9 +329,9 @@ function pfMap.tooltip:GetColor(min, max)
     r1, g1, b1 = 1, 1, 0
     r2, g2, b2 = 0, 1, 0
   end
-  r = r1 + (r2 - r1) * perc
-  g = g1 + (g2 - g1) * perc
-  b = b1 + (b2 - b1) * perc
+  local r = r1 + (r2 - r1) * perc
+  local g = g1 + (g2 - g1) * perc
+  local b = b1 + (b2 - b1) * perc
 
   return r, g, b
 end
@@ -2330,7 +2287,8 @@ function pfMap:UpdateMinimap()
 
   this.xPlayer, this.yPlayer, this.mZoom = xPlayer, yPlayer, mZoom
   local color = pfQuest_config["spawncolors"] == "1" and "spawn" or "title"
-  local mapZoom = minimap_zoom[minimap_indoor()][mZoom]
+  -- yards across the minimap, for the indoor or outdoor view in use
+  local mapZoom = C_Minimap.GetViewRadius() * 2
   local mapWidth = minimap_sizes[mapID] and minimap_sizes[mapID][1] or 0
   local mapHeight = minimap_sizes[mapID] and minimap_sizes[mapID][2] or 0
 
@@ -2397,16 +2355,6 @@ function pfMap:UpdateMinimap()
 
         local xPos = (x - xPlayer) * xDraw
         local yPos = (y - yPlayer) * yDraw
-
-        if pfQuestCompat.rotateMinimap then
-          -- TODO: this part is broken and does not work yet.
-          local sinFacing = sin(pfQuestCompat.GetPlayerFacing())
-          local cosFacing = cos(pfQuestCompat.GetPlayerFacing())
-
-          local dx, dy = xPos, -yPos
-          xPos = (dx * cosFacing) + (dy * sinFacing)
-          yPos = -((-dx * sinFacing) + (dy * cosFacing))
-        end
 
         local isVisible = math.abs(xPos) <= visibleHalfWidth
           and math.abs(yPos) <= visibleHalfHeight
@@ -2547,8 +2495,15 @@ pfMap:RegisterEvent("ZONE_CHANGED")
 pfMap:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 pfMap:RegisterEvent("MINIMAP_ZONE_CHANGED")
 pfMap:RegisterEvent("WORLD_MAP_UPDATE")
+pfMap:RegisterEvent("MINIMAP_UPDATE_ZOOM")
 pfMap:SetScript("OnEvent", function()
   if event == "WORLD_MAP_UPDATE" and pfMap.positionContextSwitching then return end
+  -- The scale changed (zoom, or indoor/outdoor view): place pins afresh.
+  if event == "MINIMAP_UPDATE_ZOOM" then
+    pfMap.minimapTick, pfMap.minimapAnchorAt, pfMap.xPlayer = nil, nil, nil
+    pfMap.minimapAnchorX, pfMap.minimapAnchorY = nil, nil
+    return
+  end
   -- Darnassus and other dense cities can emit MINIMAP_ZONE_CHANGED repeatedly
   -- while the player moves. Once the real map is known, do not even query map
   -- state for those cosmetic subarea notifications.

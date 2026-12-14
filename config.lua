@@ -500,19 +500,28 @@ function pfQuestConfig:MigrateHistory()
     return
   end
 
-  local match = false
+  local match, changes = false, {}
 
+  -- Collect first: adding keys during pairs() is undefined.
   for entry, data in pairs(pfQuest_history) do
-    if type(entry) == "string" then
+    if type(entry) ~= "number" then
+      changes[entry] = "text"
+    elseif data == true or type(data) == "table" and not data[1] then
+      changes[entry] = "undated"
+    end
+  end
+
+  for entry, kind in pairs(changes) do
+    if kind == "undated" then
+      pfQuest_history[entry] = { 0, 0 }
+    else
+      -- Old title keys. History is only ever read by quest ID, so a title
+      -- that cannot be converted is dropped.
       for id in pairs(pfDatabase:GetIDByName(entry, "quests")) do
-        pfQuest_history[id] = { 0, 0 }
-        pfQuest_history[entry] = nil
+        pfQuest_history[id] = pfQuest_history[id] or { 0, 0 }
         match = true
       end
-    elseif data == true then
-      pfQuest_history[entry] = { 0, 0 }
-    elseif type(data) == "table" and not data[1] then
-      pfQuest_history[entry] = { 0, 0 }
+      pfQuest_history[entry] = nil
     end
   end
 

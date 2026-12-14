@@ -85,9 +85,8 @@ local function DrawLine(path, x, y, nx, ny, hl, minimap)
     xplayer, yplayer = xplayer * 100, yplayer * 100
 
     -- query minimap zoom/size data
-    local mZoom = pfMap.drawlayer:GetZoom()
     local mapID = pfMap:GetMapIDByName(GetRealZoneText())
-    local mapZoom = pfMap.minimap_zoom[pfMap.minimap_indoor()][mZoom]
+    local mapZoom = C_Minimap.GetViewRadius() * 2
     local mapWidth = pfMap.minimap_sizes[mapID] and pfMap.minimap_sizes[mapID][1] or 0
     local mapHeight = pfMap.minimap_sizes[mapID] and pfMap.minimap_sizes[mapID][2] or 0
 
@@ -246,7 +245,7 @@ pfQuest.route.SetTarget = function(node, default)
       or node.texture ~= targetTexture
     )
   then
-    pfMap.queue_update = true
+    pfMap.queue_update = GetTime()
   end
 
   targetTitle = node and node.title or nil
@@ -566,7 +565,7 @@ pfQuest.route.arrow:SetScript("OnDragStop", function()
   this:StopMovingOrSizing()
 end)
 
-local invalid, lasttarget
+local invalid, lasttarget, target, cell
 local xplayer, yplayer, wrongmap
 local xDelta, yDelta, dir, angle
 local player, perc, column, row, xstart, ystart, xend, yend
@@ -700,6 +699,7 @@ pfQuest.route.arrow:SetScript("OnUpdate", function()
       desc = string.gsub(desc, "ff33ffcc", "ffffffff")
     end
     this.description:SetText(desc ~= "" and (desc .. "|r.") or "")
+    lasttarget = target
   end
 
   -- only refresh distance text on change
@@ -713,6 +713,13 @@ pfQuest.route.arrow:SetScript("OnUpdate", function()
   this.texture:SetAlpha(texalpha)
   this.model:SetAlpha(alpha)
 end)
+
+-- For extensions that write their own text on the arrow: forces the next quest
+-- target to redraw its icon, title, description and distance.
+pfQuest.route.arrow.InvalidateTarget = function(self)
+  lasttarget = nil
+  self.distance.number = nil
+end
 
 pfQuest.route.arrow.texture = pfQuest.route.arrow:CreateTexture("pfQuestRouteNodeTexture", "OVERLAY")
 pfQuest.route.arrow.texture:SetWidth(28)
