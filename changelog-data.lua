@@ -1,6 +1,19 @@
 if PFQUEST_CLASSICAPI_MISSING then return end
 -- Published history and explicitly labeled development notes.
 pfQuestChangelog:Register("pfQuest", {
+{ ["version"] = "0.2.0-beta.6-classicapi.1", ["date"] = "2026-12-14", ["update"] = "classicapi.1", ["notes"] = {
+"Requires ClassicAPI as well as HearthDB. Without them the addon stays off and says why.",
+"Settings moved to Game Menu > AddOn Options > pfQuest and apply as you change them.",
+"Waypoints: /way 45 62, Ctrl+click on the map, or a map link in chat. The arrow leads there, also from a neighbouring zone.",
+"The arrow follows the directions of city guards.",
+"Tooltips of the tracker and the map icons name nearby group members on the same quest.",
+"Quests, objectives, creatures and objects are recognised by ID, which fixes same-name quests and mix-ups between targets with one name.",
+"The arrow and the minimap markers keep working while you browse another map.",
+"Completed quests from the server are merged into your history; nothing is removed from it.",
+"Explored areas and visited cities are remembered between sessions.",
+"Missing item names and colors in the browser are requested from the server once.",
+"Removed /db scan, /db lock and /db arrow. The last two are settings now."
+} },
 { ["version"] = "0.2.0-beta.6", ["date"] = "2026-10-23", ["notes"] = {
 "Retained item drop chances in shared objective summaries so nameplate icons can respect the configured minimum.",
 "Existing HearthDB DLL compatibility is unchanged; no DLL update is required."

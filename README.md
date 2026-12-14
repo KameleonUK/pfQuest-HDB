@@ -8,9 +8,13 @@ HDB requests data as needed instead of loading the full gameplay database into L
 
 ## Install
 
-For normal play, use **[pfQuest-HDB-Install](https://github.com/rivi-s/pfQuest-HDB-Install)**. It includes the ready-made SQLite database and the correct addon folder layout. This repository is the source tree.
+You need a 1.12.1 client with the [ClassicAPI](https://github.com/brues-code/ClassicAPI) and [HearthDB](https://github.com/rivi-s/HearthDB) DLLs. Neither is included.
 
-HearthDB client support is required. The existing DLL works; [0.4.1-exp.3](https://github.com/rivi-s/HearthDB/releases/tag/v0.4.1-exp.3) is an optional experimental DLL. The main HDB package uses English data. There is no Lua database fallback.
+1. Download the zip from the **[latest release of this edition](https://github.com/KameleonUK/pfQuest-turtle-HDB/releases)**. It contains both addons and the ready-made SQLite database. GitHub's own source archives don't contain the database.
+2. Close the game. Delete the old `pfQuest` and `pfQuest-turtle` folders from `Interface/AddOns` and extract the zip there. Your settings in `WTF` are kept.
+3. Start the game and type `/pfqhdb` to check that the database opened.
+
+Don't install the original edition's packages over this one.
 
 Read the [setup, updating, troubleshooting, and hitch-capture guide](https://github.com/rivi-s/pfQuest-HDB/blob/main/SUPPORT.md). The [regular edition](https://github.com/rivi-s/pfQuest) uses Lua data and needs no HearthDB DLL.
 
