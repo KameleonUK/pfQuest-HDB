@@ -2,7 +2,9 @@
 
 ## Requirements and edition choice
 
-Use the [Vanilla install bundle](https://github.com/rivi-s/pfQuest-HDB-Install) or the [Turtle/Raven install bundle](https://github.com/rivi-s/pfQuest-turtle-HDB-Install). They contain the addon files and ready-made English SQLite database. Source repositories contain build tools and are intended for development.
+This is the ClassicAPI edition. It needs a 1.12.1 client with the [ClassicAPI](https://github.com/brues-code/ClassicAPI) and HearthDB DLLs. Download it from its [releases page](https://github.com/KameleonUK/pfQuest-turtle-HDB/releases): the zip contains both addons and the ready-made English SQLite database. Source archives contain no database.
+
+If an addon reports at login that ClassicAPI is missing or too old, install or update that DLL first. The message lists what is missing.
 
 HDB requires a supported 1.12 client with the HearthDB DLL and its plugin loader. A regular pfQuest installation needs no HearthDB DLL. HDB has no Lua-database fallback if the client component or SQLite file is missing.
 
@@ -13,8 +15,8 @@ To change that DLL, fully exit the game, back up the existing `mods/HearthDB.dll
 ## Install and update
 
 1. Fully close the client. Back up the addon folders when changing editions; preserve character settings in `WTF`.
-2. Download the appropriate install repository using **Code > Download ZIP** and extract it.
-3. Replace `Interface/AddOns/pfQuest`; for Turtle/Raven, replace `Interface/AddOns/pfQuest-turtle` from the same bundle too. Copy the inner addon folders, not the repository's outer directory.
+2. Download the zip from the [releases page](https://github.com/KameleonUK/pfQuest-turtle-HDB/releases).
+3. Delete `pfQuest` and `pfQuest-turtle` from `Interface/AddOns` and extract the zip there. Always replace both folders together.
 4. Remove old `pfQuest-HearthDB` and `pfQuest-HearthDB-turtle` provider folders. Small inactive compatibility stubs may be included by the bundle; they are not required providers.
 5. Enable the addons, restart, and run `/pfqhdb` to check database ownership and open status. Use `/db config` for settings and `/db show` for the database browser.
 
@@ -23,12 +25,12 @@ Interface/AddOns/
   pfQuest/
     pfQuest.toc
     provider/
-  pfQuest-turtle/             (Turtle/Raven bundle only)
+  pfQuest-turtle/
     pfQuest-turtle.toc
     provider/data/pfquest-turtle.sqlite
 ```
 
-The Vanilla bundle uses `pfQuest/provider/data/pfquest.sqlite`. The Turtle bundle uses one combined Vanilla + Turtle database at `pfQuest-turtle/provider/data/pfquest-turtle.sqlite`; the Turtle provider owns it when the extension is enabled. No separate provider addon is needed.
+The database is `pfQuest-turtle/provider/data/pfquest-turtle.sqlite` and covers Vanilla and Turtle WoW. No separate provider addon is needed.
 
 Do not mix regular and HDB folders. Do not update an HDB install by copying a regular Lua addon over it. Update both Turtle bundle folders together.
 
