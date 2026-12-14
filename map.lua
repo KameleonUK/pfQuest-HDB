@@ -678,8 +678,11 @@ function pfMap:GetMapIDByName(search)
   end
 end
 
-function pfMap:ShowMapID(map)
+-- Opens the World Map at a zone. With focusTitle, that quest's markers stand out
+-- there until the map is closed (see GetFocus).
+function pfMap:ShowMapID(map, focusTitle)
   if map then
+    self.focusTitle, self.focusMap, self.focusStart = focusTitle, tonumber(map), nil
     local wasShown = WorldMapFrame:IsShown()
     if ToggleWorldMap then
       -- vanilla & tbc
@@ -1330,6 +1333,31 @@ function pfMap:BuildNode(name, parent)
 end
 
 pfMap.highlightdb = {}
+
+local PULSE_LENGTH, PULSES, PULSE_SIZE = 0.8, 5, 10
+
+-- The quest whose markers stand out on the World Map, and their extra size while
+-- they pulse (nil afterwards). Nothing while its zone is not shown, or has none.
+function pfMap:GetFocus()
+  local title = self.focusTitle
+  if not title or pfQuest_config["showfocus"] == "0" or not WorldMapFrame:IsShown()
+    or self.lastUpdateZone ~= self.focusMap then return nil end
+
+  local found
+  for frame, titles in pairs(self.highlightdb) do
+    if titles[title] and frame.worldmap and frame:IsShown() then
+      found = true
+      break
+    end
+  end
+  if not found then return nil end
+
+  -- The markers can still be loading when the map opens, so count from here
+  self.focusStart = self.focusStart or GetTime()
+  local elapsed = GetTime() - self.focusStart
+  if elapsed >= PULSE_LENGTH * PULSES then return title end
+  return title, PULSE_SIZE * (1 - math.cos(elapsed / PULSE_LENGTH * 2 * math.pi)) / 2
+end
 
 local function UpdateMinimapIconFade(frame, distance)
   if not frame.pic:IsShown() then return end
@@ -2611,7 +2639,7 @@ pfMap:SetScript("OnEvent", function()
   end
 end)
 
-local hlstate, shiftstate, transition, hidecluster, fps, resetmap
+local hlstate, shiftstate, focusstate, focustick, transition, hidecluster, fps, resetmap
 
 -- Keep queued node rebuilds independent of the map canvas. Some clients stop
 -- updating WorldFrame children while particular UI panels are closed, which
@@ -2855,20 +2883,27 @@ pfMap.nodeUpdateDriver = nodeUpdateDriver
 
 pfMap:SetScript("OnUpdate", function()
   -- handle highlights and animations
-  if pfMap.queue_update or transition or pfMap.highlight ~= hlstate or shiftstate ~= hidecluster then
-    hlstate, shiftstate, transition = pfMap.highlight, hidecluster, nil
+  local focus, pulse = pfMap:GetFocus()
+  if pfMap.queue_update or transition or pfMap.highlight ~= hlstate or shiftstate ~= hidecluster
+    or focus ~= focusstate or pulse or focus and (focustick or 0) < GetTime() then
+    -- the regular pass covers markers drawn since
+    focustick = GetTime() + 0.2
+    hlstate, shiftstate, focusstate, transition = pfMap.highlight, hidecluster, focus, nil
     fps = math.max(0.2, GetFramerate() / 30)
 
     for frame, data in pairs(pfMap.highlightdb) do
-      local highlight = pfMap.highlightdb[frame][pfMap.highlight] and true or nil
+      local active = pfMap.highlight or frame.worldmap and focus or nil
+      local highlight = active and data[active] and true or nil
 
       if hidecluster and frame.cluster then
         -- hide clusters
         transition = frame:Animate(frame.defsize, 0, fps) or transition
       elseif highlight then
         -- zoom node
-        transition = frame:Animate((frame.texture and frame.defsize + 4 or frame.defsize), 1, fps) or transition
-      elseif not highlight and pfMap.highlight then
+        local size = frame.texture and frame.defsize + 4 or frame.defsize
+        if pulse and active == focus then size = size + pulse end
+        transition = frame:Animate(size, 1, fps) or transition
+      elseif active then
         -- fade node
         transition = frame:Animate(frame.defsize, tonumber(pfQuest_config["nodefade"]) or 0.3, fps) or transition
       elseif frame.texture or frame.cluster then
@@ -2915,6 +2950,7 @@ pfMap:SetScript("OnUpdate", function()
     end
     resetmap = true
   elseif resetmap == true then
+    pfMap.focusTitle = nil
     -- ClassicAPI returns a closed map to the player's zone by itself.
     if pfMap:GetMapID() ~= pfMap:GetPlayerMapID() then SetMapToCurrentZone() end
     if pfMap.lastUpdateZone ~= pfMap:GetPlayerMapID() then pfMap.queue_update = GetTime() end

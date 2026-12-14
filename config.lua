@@ -67,6 +67,7 @@ pfQuest_defconfig = {
   { text = "World Map Node Opacity", default = "1.0", type = "slider", min = 0, max = 1, step = 0.05, percent = true, config = "worldmaptransp" },
   { text = "Minimap Node Opacity", default = "1.0", type = "slider", min = 0, max = 1, step = 0.05, percent = true, config = "minimaptransp" },
   { text = "Faded Node Opacity", default = "0.3", type = "slider", min = 0, max = 1, step = 0.05, percent = true, config = "nodefade", tooltip = "While another quest is highlighted" },
+  { text = "Highlight A Quest Opened With Show", default = "1", type = "checkbox", config = "showfocus", note = "The quest log's Show button makes the quest's markers pulse and fades the others, until you close the map." },
   { text = "Minimap Marker Refresh", default = "smooth", type = "select", config = "minimaprefresh", options = {
     { value = "smooth", text = "Smooth" },
     { value = "balanced", text = "Balanced" },

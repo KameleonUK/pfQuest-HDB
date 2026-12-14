@@ -1045,14 +1045,16 @@ function pfQuest:AddQuestLogIntegration()
     if type(pfDatabase.SearchQuestIDHDB) == "function" and pfDatabase:SearchQuestIDHDB(id, meta) then
       local fallbackMap = pfQuest:GetQuestHubMap(id)
       if not pfDatabase:GetQuestLogMapHDB(id, questIndex, function(map)
-        pfMap:ShowMapID(map or fallbackMap)
+        -- markers are listed under the database's title
+        local record = pfQuest.hdbActiveQuestCache and pfQuest.hdbActiveQuestCache[id]
+        pfMap:ShowMapID(map or fallbackMap, record and record.title or title)
       end) then
-        pfMap:ShowMapID(fallbackMap)
+        pfMap:ShowMapID(fallbackMap, title)
       end
       return
     end
     maps = pfDatabase:SearchQuestID(id, meta, maps)
-    pfMap:ShowMapID(pfQuest:GetQuestHubMap(id) or pfDatabase:GetBestMap(maps))
+    pfMap:ShowMapID(pfQuest:GetQuestHubMap(id) or pfDatabase:GetBestMap(maps), title)
   end)
 
   pfQuest.buttonHide = pfQuest.buttonHide or CreateFrame("Button", "pfQuestHide", dockFrame, "UIPanelButtonTemplate")
