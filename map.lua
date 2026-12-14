@@ -679,7 +679,7 @@ function pfMap:GetMapIDByName(search)
 end
 
 -- Opens the World Map at a zone. With focusTitle, that quest's markers stand out
--- there until the map is closed (see GetFocus).
+-- there for a few seconds (see GetFocus).
 function pfMap:ShowMapID(map, focusTitle)
   if map then
     self.focusTitle, self.focusMap, self.focusStart = focusTitle, tonumber(map), nil
@@ -1336,8 +1336,8 @@ pfMap.highlightdb = {}
 
 local PULSE_LENGTH, PULSES, PULSE_SIZE = 0.8, 5, 10
 
--- The quest whose markers stand out on the World Map, and their extra size while
--- they pulse (nil afterwards). Nothing while its zone is not shown, or has none.
+-- The quest whose markers pulse on the World Map while the others are faded, and
+-- their extra size. Nothing once that is over, or while its zone is not shown.
 function pfMap:GetFocus()
   local title = self.focusTitle
   if not title or pfQuest_config["showfocus"] == "0" or not WorldMapFrame:IsShown()
@@ -1355,7 +1355,10 @@ function pfMap:GetFocus()
   -- The markers can still be loading when the map opens, so count from here
   self.focusStart = self.focusStart or GetTime()
   local elapsed = GetTime() - self.focusStart
-  if elapsed >= PULSE_LENGTH * PULSES then return title end
+  if elapsed >= PULSE_LENGTH * PULSES then
+    self.focusTitle = nil
+    return nil
+  end
   return title, PULSE_SIZE * (1 - math.cos(elapsed / PULSE_LENGTH * 2 * math.pi)) / 2
 end
 
@@ -2639,7 +2642,7 @@ pfMap:SetScript("OnEvent", function()
   end
 end)
 
-local hlstate, shiftstate, focusstate, focustick, transition, hidecluster, fps, resetmap
+local hlstate, shiftstate, focusstate, transition, hidecluster, fps, resetmap
 
 -- Keep queued node rebuilds independent of the map canvas. Some clients stop
 -- updating WorldFrame children while particular UI panels are closed, which
@@ -2885,9 +2888,7 @@ pfMap:SetScript("OnUpdate", function()
   -- handle highlights and animations
   local focus, pulse = pfMap:GetFocus()
   if pfMap.queue_update or transition or pfMap.highlight ~= hlstate or shiftstate ~= hidecluster
-    or focus ~= focusstate or pulse or focus and (focustick or 0) < GetTime() then
-    -- the regular pass covers markers drawn since
-    focustick = GetTime() + 0.2
+    or focus or focusstate then
     hlstate, shiftstate, focusstate, transition = pfMap.highlight, hidecluster, focus, nil
     fps = math.max(0.2, GetFramerate() / 30)
 
@@ -2901,7 +2902,7 @@ pfMap:SetScript("OnUpdate", function()
       elseif highlight then
         -- zoom node
         local size = frame.texture and frame.defsize + 4 or frame.defsize
-        if pulse and active == focus then size = size + pulse end
+        if active == focus then size = size + pulse end
         transition = frame:Animate(size, 1, fps) or transition
       elseif active then
         -- fade node
