@@ -2373,8 +2373,33 @@ local function RestoreCollapsedQuestHeaders(collapsed)
   end
 end
 
+-- The client knows the exact ID of every quest-log row. Accept it unless the
+-- quest database clearly disagrees, and remember each disagreement in
+-- pfQuest_global.questIDMismatch so the data can be audited later.
+-- Returns nil when the title has to be resolved instead.
+local function GetClientQuestID(qid, title, level)
+  local id = C_QuestLog.GetQuestIDForLogIndex(qid)
+  if not id or id == 0 then return nil end
+
+  local known, ready = pfDatabase:GetQuestTitleByIDHDB(id)
+  -- The title index is still loading, or there is no database to check against.
+  if not known and not ready then return id end
+  -- The database titles are English, so other clients can only check the ID.
+  if known and (known == title or GetLocale() ~= "enUS" and GetLocale() ~= "enGB") then return id end
+  if known and strlower(known) == strlower(title) then return id end
+
+  pfQuest_global.questIDMismatch = pfQuest_global.questIDMismatch or {}
+  pfQuest_global.questIDMismatch[id] = { title = title, level = level, database = known or "missing" }
+
+  -- If the database lists this title under another ID, let the resolver find
+  -- it. Otherwise the quest was only renamed, or is new to the database.
+  local candidates = pfQuestHearthDB:GetCachedQuestIDsByTitle(title)
+  if candidates and candidates[1] then return nil end
+  return id
+end
+
 -- GetQuestIDs
--- Try to guess the quest ID based on the questlog ID
+-- Returns the quest ID of a quest-log row, falling back to its title
 -- Returns possible quest IDs
 function pfDatabase:GetQuestIDs(qid, preserveQuestLogSelection)
   local title, level, _, header = compat.GetQuestLogTitle(qid)
@@ -2382,33 +2407,8 @@ function pfDatabase:GetQuestIDs(qid, preserveQuestLogSelection)
     return
   end
 
-  -- Some enhanced 1.12 clients expose GetQuestLinkForLogIndex instead of
-  -- GetQuestLink. Both provide the exact ID without selecting the quest-log
-  -- row, which avoids a visible hitch on same-name quest chains. Custom
-  -- servers can expose an internal ID that differs from the canonical ID in
-  -- the database, so only trust it when its title also matches.
-  local getQuestLink = compat.GetQuestLinkForLogIndex
-  if getQuestLink then
-    local ok, questLink = pcall(getQuestLink, qid)
-    if ok and questLink then
-      local _, _, id = strfind(questLink, "|c.*|Hquest:([%d]+):([-]?[%d]+)|h%[(.*)%]|h|r")
-      if id then
-        id = tonumber(id)
-        local linkedQuest = quests[id]
-        local linkedTitleMatches
-        for locale in pairs(pfDB.locales or {}) do
-          local localeData = pfDB.quests[locale] or pfDB.quests[locale .. "-turtle"]
-          if localeData and localeData[id] and localeData[id].T == title then
-            linkedTitleMatches = true
-            break
-          end
-        end
-        if linkedQuest and linkedTitleMatches then
-          return { [1] = id }
-        end
-      end
-    end
-  end
+  local clientID = GetClientQuestID(qid, title, level)
+  if clientID then return { [1] = clientID } end
 
   -- Most quests have a unique localized title. Resolve those directly before
   -- touching the selected quest-log entry. On some heavily hooked 1.12
@@ -2822,41 +2822,27 @@ function pfDatabase:ScanServer()
   pfServerScan:Show()
 end
 
--- Pre-create frame and handler for QueryServer (avoid creating per call)
-local queryFrame
-local function OnQuestQueryComplete(self)
-  self:UnregisterEvent("QUEST_QUERY_COMPLETE")
-
-  -- Retrieve completed quests after the QUEST_QUERY_COMPLETE event
-  local completedQuests = GetQuestsCompleted()
-
-  if type(completedQuests) == "table" then
-    for questID, _ in pairs(completedQuests) do
-      pfQuest_history[questID] = { time(), UnitLevel("player") }
+-- Add server-confirmed completions to the history. Never removes anything, and
+-- keeps the date and level of quests that are already known.
+-- ids: array of quest IDs. Returns the number of newly added quests.
+function pfDatabase:MergeCompletedQuests(ids)
+  local added = 0
+  for _, id in ipairs(ids) do
+    if not pfQuest_history[id] then
+      pfQuest_history[id] = { 0, 0 }
+      added = added + 1
     end
-
-    -- Reset all quest markers after processing completed quests
-    pfQuest:ResetAll()
-  elseif completedQuests == nil then
-    print("Error: GetQuestsCompleted() returned nil.")
-  else
-    print("Error: GetQuestsCompleted() did not return a valid table. Value: ", completedQuests)
   end
+
+  if added > 0 then
+    if pfJournal then pfJournal.dirty = true end
+    pfQuest.updateQuestGivers = true
+  end
+  return added
 end
 
+-- A stock server has no list of completed quests; pfQuest records each turn-in
+-- itself (QUEST_TURNED_IN). pfQuest-turtle replaces this with a real query.
 function pfDatabase:QueryServer()
-  -- break here on incompatible versions
-  if not QueryQuestsCompleted then
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: Option is not available on your server.")
-    return
-  end
-
-  -- Reuse frame instead of creating new one each call
-  if not queryFrame then
-    queryFrame = CreateFrame("Frame")
-    queryFrame:SetScript("OnEvent", OnQuestQueryComplete)
-  end
-
-  queryFrame:RegisterEvent("QUEST_QUERY_COMPLETE")
-  QueryQuestsCompleted()
+  DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: Option is not available on your server.")
 end

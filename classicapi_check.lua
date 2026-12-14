@@ -4,6 +4,7 @@
 -- and every other file returns on its first line, so the addon stays off cleanly.
 -- Keep REQUIRED in sync with the code.
 local REQUIRED = {
+  "C_QuestLog.GetQuestIDForLogIndex",
   "C_Minimap.GetViewRadius",
 }
 
