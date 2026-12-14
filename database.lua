@@ -44,17 +44,6 @@ pfDB.locales = {
   ["ptBR"] = "Portuguese",
 }
 
--- Patch databases to further expansions
-local function patchtable(base, diff)
-  for k, v in pairs(diff) do
-    if type(v) == "string" and v == "_" then
-      base[k] = nil
-    else
-      base[k] = v
-    end
-  end
-end
-
 -- Return the best cluster point for a coordiante table
 local best, neighbors = { index = 1, neighbors = 0 }, 0
 local cache, cacheindex = {}, nil
@@ -100,123 +89,6 @@ local function getcluster(tbl, name)
   return cache[cacheindex][1], cache[cacheindex][2], cache[cacheindex][3]
 end
 
--- Detects if a non indexed table is empty
-local function isempty(tbl)
-  return next(tbl) == nil
-end
-
--- Returns the levenshtein distance between two strings
--- based on: https://gist.github.com/Badgerati/3261142
-local len1, len2, cost, lev_best
-local levcache = {}
-local levcache_count = 0
-local LEVCACHE_MAX = 500
-
--- Pre-allocate matrix for strings up to 100 chars (reused across calls)
-local lev_matrix = {}
-for i = 0, 100 do
-  lev_matrix[i] = {}
-end
-
-local function lev(str1, str2, limit)
-  local key = str1 .. ":" .. str2
-  if levcache[key] then
-    return levcache[key]
-  end
-
-  len1, len2, cost = strlen(str1), strlen(str2), 0
-
-  -- abort early on empty strings
-  if len1 == 0 then
-    return len2
-  elseif len2 == 0 then
-    return len1
-  elseif str1 == str2 then
-    return 0
-  end
-
-  -- initialise the base matrix (reuse pre-allocated matrix)
-  local matrix = lev_matrix
-  for i = 0, len1, 1 do
-    if not matrix[i] then
-      matrix[i] = {}
-    end
-    matrix[i][0] = i
-    for j = 1, len2 do
-      matrix[i][j] = nil
-    end
-  end
-
-  for j = 0, len2, 1 do
-    matrix[0][j] = j
-  end
-
-  -- levenshtein algorithm
-  for i = 1, len1, 1 do
-    lev_best = limit
-
-    for j = 1, len2, 1 do
-      cost = string.byte(str1, i) == string.byte(str2, j) and 0 or 1
-      matrix[i][j] = min(matrix[i - 1][j] + 1, matrix[i][j - 1] + 1, matrix[i - 1][j - 1] + cost)
-
-      if limit and matrix[i][j] < limit then
-        lev_best = matrix[i][j]
-      end
-    end
-
-    if limit and lev_best >= limit then
-      -- evict cache if too large before adding
-      if levcache_count >= LEVCACHE_MAX then
-        levcache = {}
-        levcache_count = 0
-      end
-      levcache[key] = limit
-      levcache_count = levcache_count + 1
-      return limit
-    end
-  end
-
-  -- evict cache if too large before adding
-  if levcache_count >= LEVCACHE_MAX then
-    levcache = {}
-    levcache_count = 0
-  end
-
-  -- return the levenshtein distance
-  levcache[key] = matrix[len1][len2]
-  levcache_count = levcache_count + 1
-  return matrix[len1][len2]
-end
-
-local loc_core, loc_update
-for _, exp in pairs({ "-tbc", "-wotlk" }) do
-  for _, db in pairs(dbs) do
-    if pfDB[db]["data" .. exp] then
-      patchtable(pfDB[db]["data"], pfDB[db]["data" .. exp])
-    end
-
-    for loc, _ in pairs(pfDB.locales) do
-      if pfDB[db][loc] and pfDB[db][loc .. exp] then
-        loc_update = pfDB[db][loc .. exp] or pfDB[db]["enUS" .. exp]
-        patchtable(pfDB[db][loc], loc_update)
-      end
-    end
-  end
-
-  loc_core = pfDB["professions"][loc] or pfDB["professions"]["enUS"]
-  loc_update = pfDB["professions"][loc .. exp] or pfDB["professions"]["enUS" .. exp]
-  if loc_update then
-    patchtable(loc_core, loc_update)
-  end
-
-  if pfDB["minimap" .. exp] then
-    patchtable(pfDB["minimap"], pfDB["minimap" .. exp])
-  end
-  if pfDB["meta" .. exp] then
-    patchtable(pfDB["meta"], pfDB["meta" .. exp])
-  end
-end
-
 -- detect installed locales
 for key, name in pairs(pfDB.locales) do
   if not pfDB["quests"][key] then
@@ -254,22 +126,7 @@ for id, db in pairs(dbs) do
   if pfDB[db]["enUS"] and pfDB[db]["enUS"] ~= pfDB[db]["loc"] then
     pfDB[db]["enUS"] = nil
   end
-  -- Free expansion patch data (already merged into base tables)
-  pfDB[db]["data-tbc"] = nil
-  pfDB[db]["data-wotlk"] = nil
-  for locale in pairs(pfDB.locales) do
-    pfDB[db][locale .. "-tbc"] = nil
-    pfDB[db][locale .. "-wotlk"] = nil
-  end
-  pfDB[db]["enUS-tbc"] = nil
-  pfDB[db]["enUS-wotlk"] = nil
 end
-
--- Free expansion meta/minimap tables (already merged)
-pfDB["minimap-tbc"] = nil
-pfDB["minimap-wotlk"] = nil
-pfDB["meta-tbc"] = nil
-pfDB["meta-wotlk"] = nil
 
 -- track all previous meta selections on login
 pfDatabase.tracking = CreateFrame("Frame", "pfDatabaseMetaTracking", UIParent)
@@ -386,111 +243,19 @@ pfDatabase.itemlist:SetScript("OnUpdate", function()
   this:Hide()
 end)
 
--- check for unlocalized servers and fallback to enUS databases when the server
--- returns item names that are different to the database ones. (check via. Hearthstone)
-CreateFrame("Frame", "pfQuestLocaleCheck", UIParent):SetScript("OnUpdate", function()
-  -- The HDB companion loads after pfQuest because it depends on it. Detect it
-  -- on the first update and finish initialization without waiting for an item
-  -- name that is intentionally absent from the unloaded Lua locale tables.
-  if pfQuestHearthDB and type(pfQuestHearthDB.GetQuestMapPinsAsync) == "function" then
-    pfDatabase.localized = true
-    pfDatabase:BuildNameIndex()
-    pfDatabase:BuildStaticRejectSet()
-    this:Hide()
-    return
-  end
-  -- throttle to to one item per second
-  if (this.tick or 0) > GetTime() then
-    return
-  else
-    this.tick = GetTime() + 0.1
-  end
-
-  if not this.dryrun then
-    -- give the server one iteration to return the itemname.
-    -- this is required for clients that use a clean wdb folder.
-    ItemRefTooltip:SetOwner(UIParent, "ANCHOR_PRESERVE")
-    ItemRefTooltip:SetHyperlink("item:6948:0:0:0")
-    ItemRefTooltip:Hide()
-    this.dryrun = true
-    return
-  end
-
-  -- try to load hearthstone into tooltip
-  ItemRefTooltip:SetOwner(UIParent, "ANCHOR_PRESERVE")
-  ItemRefTooltip:SetHyperlink("item:6948:0:0:0")
-
-  -- check tooltip for results
-  if ItemRefTooltip:IsShown() and ItemRefTooltipTextLeft1 and ItemRefTooltipTextLeft1:IsVisible() then
-    -- once the tooltip shows up, read the name and hide it
-    local name = ItemRefTooltipTextLeft1:GetText()
-    ItemRefTooltip:Hide()
-
-    -- check for noloc
-    if name and name ~= "" and pfDB["items"][loc] and pfDB["items"][loc][6948] then
-      if not strfind(name, pfDB["items"][loc][6948], 1) then
-        pfDatabase.dbstring = ""
-        for id, db in pairs(dbs) do
-          -- assign existing locale and update dbstring
-          pfDB[db]["loc"] = noloc[db] and pfDB[db]["enUS"] or pfDB[db][loc] or {}
-          pfDatabase.dbstring = pfDatabase.dbstring
-            .. " |cffcccccc[|cffffffff"
-            .. db
-            .. "|cffcccccc:|cff33ffcc"
-            .. (noloc[db] and "enUS" or loc)
-            .. "|cffcccccc]"
-        end
-      end
-
-      pfDatabase.localized = true
-      pfDatabase:BuildNameIndex()
-      pfDatabase:BuildStaticRejectSet()
-      this:Hide()
-    end
-  end
-
-  -- set a detection timeout to 15 seconds
-  if GetTime() > 15 then
-    pfDatabase.localized = true
-    pfDatabase:BuildNameIndex()
-    pfDatabase:BuildStaticRejectSet()
-    this:Hide()
+-- The database provider loads after pfQuest, so look for it on the first frame.
+pfDatabase.lastQuestGiversSet = {}
+CreateFrame("Frame"):SetScript("OnUpdate", function()
+  this:Hide()
+  pfDatabase.localized = true
+  pfDatabase:BuildStaticRejectSet()
+  if not pfQuestHearthDB or type(pfQuestHearthDB.GetQuestMapPinsAsync) ~= "function" then
+    DEFAULT_CHAT_FRAME:AddMessage("|cffff5555pfQuest-HDB:|cffffcccc HearthDB provider addon is not loaded.")
+    DEFAULT_CHAT_FRAME:AddMessage(
+      "|cffffccccInstall the provider from the matching pfQuest-HDB release and run /pfqhdb."
+    )
   end
 end)
-
--- sanity check the databases
-if isempty(pfDB["quests"]["loc"]) then
-  CreateFrame("Frame"):SetScript("OnUpdate", function()
-    local hdbEdition = type(pfDatabase.SearchQuestGiversHDB) == "function"
-    if hdbEdition and pfQuestHearthDB
-      and type(pfQuestHearthDB.GetQuestMapPinsAsync) == "function" then
-      this:Hide()
-      return
-    end
-    if GetTime() < 3 then
-      return
-    end
-    if hdbEdition then
-      DEFAULT_CHAT_FRAME:AddMessage(
-        "|cffff5555pfQuest-HDB:|cffffcccc HearthDB provider addon is not loaded."
-      )
-      DEFAULT_CHAT_FRAME:AddMessage(
-        "|cffffccccInstall the provider from the matching pfQuest-HDB release and run /pfqhdb."
-      )
-      this:Hide()
-      return
-    end
-    DEFAULT_CHAT_FRAME:AddMessage(
-      "|cffff5555 !! |cffffaaaaWrong version of |cff33ffccpf|cffffffffQuest|cffffaaaa detected.|cffff5555 !!"
-    )
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffccccThe language pack does not match the gameclient's language.")
-    DEFAULT_CHAT_FRAME:AddMessage(
-      "|cffffccccYou'd either need to pick the complete or the " .. GetLocale() .. "-version."
-    )
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffccccFor more details, see: https://shagu.org/pfQuest")
-    this:Hide()
-  end)
-end
 
 -- add database shortcuts
 local items, units, objects, quests, zones, refloot, itemreq, areatrigger, professions
@@ -508,66 +273,17 @@ end
 
 pfDatabase.Reload()
 
--- Inverted name index: maps name → {id, id, ...} for O(1) exact-match lookups.
--- Built once after locale is known. Used by GetIDByName to skip full-table scans
--- for exact matches (the hot path in SearchQuestID). Partial-match calls (browser,
--- slash commands) still use the full scan since they can't use this index.
-pfDatabase.nameIndex = {}
-pfDatabase.lastQuestGiversSet = {}
-
 -- Pre-computed set of quest IDs that will never pass QuestFilter for this
 -- character, regardless of level, questlog, or config changes.
--- Populated by BuildStaticRejectSet, called from PLAYER_ENTERING_WORLD
--- and from the locale-detection OnUpdate (covers locale swaps).
+-- Populated by BuildStaticRejectSet.
 -- Covers: wrong race, wrong class, missing loc name.
 pfDatabase.staticRejectSet = {}
-
-function pfDatabase:BuildNameIndex()
-  local idx = self.nameIndex
-  -- clear existing index in-place
-  for db in pairs(idx) do
-    for name in pairs(idx[db]) do
-      idx[db][name] = nil
-    end
-    idx[db] = nil
-  end
-
-  for _, db in pairs({ "units", "objects", "items" }) do
-    idx[db] = {}
-    for id, loc in pairs(pfDB[db]["loc"]) do
-      if loc then
-        if not idx[db][loc] then
-          idx[db][loc] = {}
-        end
-        insert(idx[db][loc], id)
-      end
-    end
-  end
-
-  -- Quest localizations contain title/objective/description tables rather
-  -- than plain strings. Index their titles separately so same-name chain
-  -- resolution does not scan the whole quest database on every turn-in.
-  idx.quests = {}
-  for id, loc in pairs(pfDB["quests"]["loc"]) do
-    if quests[id] and loc and loc.T then
-      if not idx.quests[loc.T] then
-        idx.quests[loc.T] = {}
-      end
-      insert(idx.quests[loc.T], id)
-    end
-  end
-
-  -- locale tables may have changed; force SearchQuests to re-add all nodes
-  for id in pairs(self.lastQuestGiversSet) do
-    self.lastQuestGiversSet[id] = nil
-  end
-end
 
 -- BuildStaticRejectSet
 -- Pre-computes the set of quest IDs that can never pass QuestFilter for this
 -- character, independent of level, questlog, history, config, or skills.
 -- Called from PLAYER_ENTERING_WORLD (guaranteed after all Lua is loaded)
--- and from the locale-detection OnUpdate (covers locale swaps).
+-- and on the first frame.
 -- Checks: wrong race bitmask, wrong class bitmask, missing loc name.
 function pfDatabase:BuildStaticRejectSet()
   local reject = self.staticRejectSet
@@ -576,8 +292,7 @@ function pfDatabase:BuildStaticRejectSet()
   end
 
   -- UnitRace/UnitClass may return nil before PLAYER_ENTERING_WORLD.
-  -- In that case skip race/class checks; BuildNameIndex is called again
-  -- from the locale-detection OnUpdate after login, which will populate them.
+  -- In that case skip race/class checks; it runs again on entering the world.
   local _, race = UnitRace("player")
   local _, class = UnitClass("player")
   local prace = race and pfDatabase:GetBitByRace(race) or nil
@@ -598,8 +313,6 @@ function pfDatabase:BuildStaticRejectSet()
     end
   end
 end
-
-pfDatabase:BuildNameIndex()
 
 -- Reusable parse_obj table (cleared and reused each SearchQuestID call)
 local parse_obj = { ["U"] = {}, ["O"] = {}, ["I"] = {} }
@@ -1152,62 +865,25 @@ end
 -- GetIDByName
 -- Scans localization tables for matching IDs
 -- Returns table with all IDs
-function pfDatabase:GetIDByName(name, db, partial, server)
+function pfDatabase:GetIDByName(name, db, partial)
   if not pfDB[db] then
     return nil
   end
   local ret = {}
 
-  -- Fast path: O(1) index lookup for exact case-sensitive matches with no
-  -- server filter. This is the hot path called from SearchQuestID for monster
-  -- and item objective lookups. Quests are excluded because their loc is a
-  -- table ({T=, O=, D=}) and are not indexed.
-  if not partial and not server and db ~= "quests" then
-    local ids = pfDatabase.nameIndex[db] and pfDatabase.nameIndex[db][name]
-    if ids then
-      for _, id in pairs(ids) do
-        ret[id] = pfDB[db]["loc"][id]
-      end
-    end
-    return ret
-  end
-
-  -- Slow path: full scan for partial matches (browser/slash commands) and quests
   for id, loc in pairs(pfDB[db]["loc"]) do
     if db == "quests" then
       loc = loc["T"]
     end
 
-    local custom = server and pfQuest_server[db] and pfQuest_server[db][id] or not server
     if loc and name then
-      if partial == true and strfind(strlower(loc), strlower(name), 1, true) and custom then
+      if partial == true and strfind(strlower(loc), strlower(name), 1, true) then
         ret[id] = loc
-      elseif partial == "LOWER" and strlower(loc) == strlower(name) and custom then
+      elseif partial == "LOWER" and strlower(loc) == strlower(name) then
         ret[id] = loc
-      elseif loc == name and custom then
+      elseif loc == name then
         ret[id] = loc
       end
-    end
-  end
-  return ret
-end
-
--- GetIDByIDPart
--- Scans localization tables for matching IDs
--- Returns table with all IDs
-function pfDatabase:GetIDByIDPart(idPart, db)
-  if not pfDB[db] then
-    return nil
-  end
-  local ret = {}
-
-  for id, loc in pairs(pfDB[db]["loc"]) do
-    if db == "quests" then
-      loc = loc["T"]
-    end
-
-    if idPart and loc and strfind(tostring(id), idPart) then
-      ret[id] = loc
     end
   end
   return ret
@@ -1506,21 +1182,6 @@ function pfDatabase:SearchZoneID(id, meta, maps, prio)
 
     pfMap:AddNode(meta)
     return maps
-  end
-
-  return maps
-end
-
--- SearchZone
--- Scans for all zones with a specified name
--- Adds map nodes for each and returns its map table
-function pfDatabase:SearchZone(obj, meta, partial)
-  local maps = {}
-
-  for id in pairs(pfDatabase:GetIDByName(obj, "zones", partial)) do
-    if zones[id] then
-      maps = pfDatabase:SearchZoneID(id, meta, maps)
-    end
   end
 
   return maps
@@ -2178,7 +1839,6 @@ end
 -- processed, so SearchMobID/SearchObjectID are skipped for quests whose
 -- questgiver nodes already exist. Must be cleared whenever pfMap.nodes
 -- ["PFQUEST"] is wiped (e.g. ResetAll).
--- (Initialised at line ~435 alongside nameIndex so BuildNameIndex can clear it.)
 
 -- SearchQuests
 -- Scans for available quests and adds/removes questgiver map nodes.
@@ -2378,33 +2038,6 @@ end
 -- Remember collapsed quest-log headers before a legacy selection fallback.
 -- Selecting a hidden row expands its category on 1.12 clients, and the native
 -- UI leaves that category open after the selection is restored.
-local function CaptureCollapsedQuestHeaders()
-  if not CollapseQuestHeader then return nil end
-
-  local collapsed = {}
-  local total = GetNumQuestLogEntries()
-  for index = 1, total do
-    local title, _, _, isHeader, isCollapsed = compat.GetQuestLogTitle(index)
-    if title and isHeader and (isCollapsed == true or isCollapsed == 1) then
-      collapsed[title] = true
-    end
-  end
-  return collapsed
-end
-
-local function RestoreCollapsedQuestHeaders(collapsed)
-  if not collapsed or not CollapseQuestHeader then return end
-
-  -- Work upward: collapsing a header changes the rows after it, but not the
-  -- indices of headers above it.
-  for index = GetNumQuestLogEntries(), 1, -1 do
-    local title, _, _, isHeader, isCollapsed = compat.GetQuestLogTitle(index)
-    if title and isHeader and collapsed[title] and not (isCollapsed == true or isCollapsed == 1) then
-      CollapseQuestHeader(index)
-    end
-  end
-end
-
 -- The client knows the exact ID of every quest-log row. Accept it unless the
 -- quest database clearly disagrees, and remember each disagreement in
 -- pfQuest_global.questIDMismatch so the data can be audited later.
@@ -2442,61 +2075,13 @@ function pfDatabase:GetQuestIDs(qid, preserveQuestLogSelection)
   local clientID = GetClientQuestID(qid, title, level)
   if clientID then return { [1] = clientID } end
 
-  -- Most quests have a unique localized title. Resolve those directly before
-  -- touching the selected quest-log entry. On some heavily hooked 1.12
-  -- clients, SelectQuestLogEntry during login/quest acceptance can crash the
-  -- native client instead of returning a Lua error. The selection fallback is
-  -- only needed when multiple database quests share the same title.
-  pfQuest_questcache = pfQuest_questcache or {}
-  local titleKey = "title-v2:" .. title .. ":" .. (level or "")
-  if pfQuest_questcache[titleKey] and pfQuest_questcache[titleKey][1] then
-    return pfQuest_questcache[titleKey]
-  end
-
   if type(pfDatabase.ResolveQuestLogIDHDB) == "function" then
     local resolvedID, pending, handled = pfDatabase:ResolveQuestLogIDHDB(qid, title, level, preserveQuestLogSelection)
     if resolvedID then return { [1] = resolvedID } end
     if pending or handled then return end
   end
 
-  local titleCandidates = pfDatabase.nameIndex.quests and pfDatabase.nameIndex.quests[title]
-  if not titleCandidates then
-    -- A server may return English quest text while the client and pfQuest use
-    -- another locale. Search every loaded locale before treating it as an
-    -- unknown quest. This also maps alternate server IDs back to the canonical
-    -- database ID used by objectives, starters and enders.
-    local candidates = {}
-    local seen = {}
-    for locale in pairs(pfDB.locales or {}) do
-      -- Unused base locales are released to save memory. Database extensions
-      -- load afterward and may still provide their locale-specific delta.
-      local localeData = pfDB.quests[locale] or pfDB.quests[locale .. "-turtle"]
-      if localeData then
-        for id, data in pairs(localeData) do
-          if quests[id] and data.T == title and not seen[id] then
-            seen[id] = true
-            table.insert(candidates, id)
-          end
-        end
-      end
-    end
-    if candidates[1] then
-      titleCandidates = candidates
-    end
-  end
-  local exactID = titleCandidates and titleCandidates[1]
-  local exactCount = titleCandidates and table.getn(titleCandidates) or 0
-
-  if exactCount == 1 then
-    pfQuest_questcache[titleKey] = { exactID }
-    return pfQuest_questcache[titleKey]
-  end
-
-  -- Background quest-log scans must not select a hidden quest row while the
-  -- Quest Log is visible. On legacy 1.12 clients that selection expands the
-  -- row's collapsed category. Reuse the active quest mapping when possible;
-  -- otherwise let the caller keep its title fallback until a non-UI scan can
-  -- resolve the ambiguous title safely.
+  -- A background scan reuses an ID this title already has in the quest log.
   if preserveQuestLogSelection then
     local existingID
     for id, data in pairs(pfQuest.questlog or {}) do
@@ -2511,348 +2096,15 @@ function pfDatabase:GetQuestIDs(qid, preserveQuestLogSelection)
         end
       end
     end
-    if existingID then return { [1] = existingID } end
-    return
+    return existingID and { [1] = existingID } or nil
   end
 
-  local oldID = compat.GetQuestLogSelection()
-  local collapsedHeaders = CaptureCollapsedQuestHeaders()
-  compat.SelectQuestLogEntry(qid)
-  local text, objective = compat.GetQuestLogQuestText()
-  compat.SelectQuestLogEntry(oldID)
-  RestoreCollapsedQuestHeaders(collapsedHeaders)
-  -- Version this key when resolver rules change so stale same-title matches
-  -- do not keep bypassing the improved live-objective disambiguation.
-  local identifier = "objective-v4:" .. title .. ":" .. (level or "") .. ":" .. (objective or "") .. ":" .. (text or "")
-
-  -- always make sure the quest-cache exists
-  pfQuest_questcache = pfQuest_questcache or {}
-
-  if pfQuest_questcache[identifier] and pfQuest_questcache[identifier][1] then
-    return pfQuest_questcache[identifier]
-  end
-
-  local _, race = UnitRace("player")
-  local prace = pfDatabase:GetBitByRace(race)
-  local _, class = UnitClass("player")
-  local pclass = pfDatabase:GetBitByClass(class)
-
-  local best = 0
-  local results = {}
-
-  -- Several quest chains reuse both title and level (The Defias Brotherhood
-  -- is a prominent example).  The description fallback can tie on Turtle's
-  -- altered text, so collect actual item objectives from the quest log and
-  -- use them as a definitive stage discriminator below.
-  local objectiveItems = {}
-  local objectiveUnits = {}
-  local boardCount = GetNumQuestLeaderBoards(qid) or 0
-  for board = 1, boardCount do
-    local boardText, boardType = compat.GetQuestLogLeaderBoard(board, qid)
-    if boardType == "item" and boardText then
-      local _, _, itemName = strfind(boardText, "^(.-):")
-      if itemName then
-        for itemId in pairs(pfDatabase:GetIDByName(itemName, "items")) do
-          objectiveItems[itemId] = true
-        end
-      end
-    elseif boardType == "monster" and boardText then
-      local _, _, unitName = strfind(boardText, "^(.-):")
-      if unitName then
-        for unitId in pairs(pfDatabase:GetIDByName(unitName, "units")) do
-          objectiveUnits[unitId] = true
-        end
-      end
-    end
-  end
-
-  local tcount = titleCandidates and table.getn(titleCandidates) or 0
-
-  -- no title was found, run levenshtein on titles
-  if tcount == 0 and title then
-    local tlen = string.len(title)
-    local tscore, tbest, ttitle = nil, math.min(tlen / 2, 5), nil
-    for id, data in pairs(pfDB["quests"]["loc"]) do
-      if quests[id] and data.T then
-        tscore = lev(data.T, title, tbest)
-        if tscore < tbest then
-          tbest = tscore
-          ttitle = data.T
-        end
-      end
-    end
-
-    if not ttitle then
-      -- return early on unknown quests.
-      if not pfDatabase.localized then
-        -- skip cache if locale-checks are still running
-        return { title }
-      else
-        -- flag quest as unknown and return
-        pfQuest_questcache[identifier] = { title }
-        return pfQuest_questcache[identifier]
-      end
-    else
-      -- set title to best result
-      title = ttitle
-      titleCandidates = pfDatabase.nameIndex.quests and pfDatabase.nameIndex.quests[title]
-      tcount = titleCandidates and table.getn(titleCandidates) or 0
-    end
-  end
-
-  for _, id in pairs(titleCandidates or {}) do
-    local data = pfDB["quests"]["loc"][id]
-    local score = 0
-
-    if quests[id] and data and data.T and data.T == title then
-      -- low score for same name
-      score = 1
-
-      -- check level and set score
-      if quests[id]["lvl"] == level then
-        score = score + 8
-      end
-
-      -- check race and set score
-      if quests[id]["race"] and (bit.band(quests[id]["race"], prace) == prace) then
-        score = score + 8
-      end
-
-      -- check class and set score
-      if quests[id]["class"] and (bit.band(quests[id]["class"], pclass) == pclass) then
-        score = score + 8
-      end
-
-      -- if multiple quests share the same name, use levenshtein algorithm,
-      -- to compare quest text distances in order to estimate the best quest id
-      if tcount > 1 then
-        -- check objective and calculate score
-        score = score + max(24 - lev(pfDatabase:FormatQuestText(pfDB.quests.loc[id]["O"]), objective, 24), 0)
-
-        -- check description and calculate score
-        score = score + max(24 - lev(pfDatabase:FormatQuestText(pfDB.quests.loc[id]["D"]), text, 24), 0)
-
-        -- A matching live item objective distinguishes same-name stages even
-        -- when their title, level, and Turtle quest text are otherwise equal.
-        if quests[id]["obj"] and quests[id]["obj"]["I"] then
-          for _, itemId in pairs(quests[id]["obj"]["I"]) do
-            if objectiveItems[itemId] then
-              score = score + 64
-              break
-            end
-          end
-        end
-
-        -- Same-name kill stages (such as The People's Militia) need the
-        -- live target names as well; descriptions alone can be too similar.
-        if quests[id]["obj"] and quests[id]["obj"]["U"] then
-          for _, unitId in pairs(quests[id]["obj"]["U"]) do
-            if objectiveUnits[unitId] then
-              score = score + 64
-              break
-            end
-          end
-        end
-      end
-
-      if score > best then
-        best = score
-      end
-      results[score] = results[score] or {}
-      if score > 0 then
-        table.insert(results[score], id)
-      end
-    end
-  end
-
-  -- cache for next time
-  pfQuest_questcache[identifier] = results[best]
-  return results[best]
+  -- Unknown to the client and the database: callers fall back to the title.
+  return { title }
 end
 
--- browser search related defaults and values
-pfDatabase.lastSearchQuery = ""
-pfDatabase.lastSearchResults = { ["items"] = {}, ["quests"] = {}, ["objects"] = {}, ["units"] = {} }
-
--- BrowserSearch
--- Search for a list of IDs of the specified `searchType` based on if `query` is
--- part of the name or ID of the database entry it is compared against.
---
--- `query` must be a string. If the string represents a number, the search is
--- based on IDs, otherwise it compares names.
---
--- `searchType` must be one of these strings: "items", "quests", "objects" or
--- "units"
---
--- Returns a table and an integer, the latter being the element count of the
--- former. The table contains the ID as keys for the name of the search result.
--- E.g.: {{[5] = "Some Name", [231] = "Another Name"}, 2}
--- If the query doesn't satisfy the minimum search length requiered for its
--- type (number/string), the favourites for the `searchType` are returned.
-function pfDatabase:BrowserSearch(query, searchType)
-  local queryLength = strlen(query) -- needed for some checks
-  local queryNumber = tonumber(query) -- if nil, the query is NOT a number
-  local results = {} -- save results
-  local resultCount = 0 -- count results
-
-  -- Set the DB to be searched
-  local minChars = 3
-  local minInts = 1
-  if (queryLength >= minChars) or (queryNumber and (queryLength >= minInts)) then -- make sure this is no fav display
-    if
-      ((queryLength > minChars) or (queryNumber and (queryLength > minInts)))
-      and (pfDatabase.lastSearchQuery ~= "" and queryLength > strlen(pfDatabase.lastSearchQuery))
-    then
-      -- there are previous search results to use
-      local searchDatabase = pfDatabase.lastSearchResults[searchType]
-      -- iterate the last search
-      for id, _ in pairs(searchDatabase) do
-        local dbLocale = pfDB[searchType]["loc"][id]
-        if dbLocale then
-          local compare
-          local search = query
-          if queryNumber then
-            -- do number search
-            compare = tostring(id)
-          else
-            -- do name search
-            search = strlower(query)
-            if searchType == "quests" then
-              compare = strlower(dbLocale["T"])
-            else
-              compare = strlower(dbLocale)
-            end
-          end
-          -- search and save on match
-          if strfind(compare, search) then
-            results[id] = dbLocale
-            resultCount = resultCount + 1
-          end
-        end
-      end
-      return results, resultCount
-    else
-      -- no previous results, search whole DB
-      if queryNumber then
-        results = pfDatabase:GetIDByIDPart(query, searchType)
-      else
-        results = pfDatabase:GetIDByName(query, searchType, true)
-      end
-      local resultCount = 0
-      for _, _ in pairs(results) do
-        resultCount = resultCount + 1
-      end
-      return results, resultCount
-    end
-  else
-    -- minimal search length not satisfied, reset search results and return favourites
-    return pfBrowser_fav[searchType], -1
-  end
-end
-
-local function LoadCustomData(always)
-  -- table.getn doesn't work here :/
-  local icount = 0
-  for _, _ in pairs(pfQuest_server["items"]) do
-    icount = icount + 1
-  end
-
-  if icount > 0 or always then
-    for id, name in pairs(pfQuest_server["items"]) do
-      pfDB["items"]["loc"][id] = name
-    end
-    DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffccpf|cffffffffQuest: |cff33ffcc" .. icount .. "|cffffffff " .. pfQuest_Loc["custom items loaded."]
-    )
-  end
-end
-
-local pfServerScan = CreateFrame("Frame", "pfServerItemScan", UIParent)
-pfServerScan:SetWidth(200)
-pfServerScan:SetHeight(100)
-pfServerScan:SetPoint("TOP", 0, 0)
-pfServerScan:Hide()
-
-pfServerScan.scanID = 1
-pfServerScan.max = 100000
-pfServerScan.perloop = 100
-
-pfServerScan.header = pfServerScan:CreateFontString("Caption", "LOW", "GameFontWhite")
-pfServerScan.header:SetFont(STANDARD_TEXT_FONT, 13, "OUTLINE")
-pfServerScan.header:SetJustifyH("CENTER")
-pfServerScan.header:SetPoint("CENTER", 0, 0)
-
-pfServerScan:RegisterEvent("VARIABLES_LOADED")
-pfServerScan:SetScript("OnEvent", function()
-  pfQuest_server = pfQuest_server or {}
-  pfQuest_server["items"] = pfQuest_server["items"] or {}
-  LoadCustomData()
-end)
-
-pfServerScan:SetScript("OnHide", function()
-  ItemRefTooltip:Show()
-  LoadCustomData(true)
-end)
-
-pfServerScan:SetScript("OnShow", function()
-  this.scanID = 1
-  pfQuest_server["items"] = {}
-  DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: " .. pfQuest_Loc["Server scan started..."])
-end)
-
-local ignore, custom_id, custom_skip = {}, nil, nil
-pfServerScan:SetScript("OnUpdate", function()
-  if this.scanID >= this.max then
-    this:Hide()
-    return
-  end
-
-  -- scan X items per update
-  for i = this.scanID, this.scanID + this.perloop do
-    pfServerScan.header:SetText(
-      pfQuest_Loc["Scanning server for items..."] .. " " .. string.format("%.1f", 100 * i / this.max) .. "%"
-    )
-    local link = "item:" .. i .. ":0:0:0"
-
-    ItemRefTooltip:SetOwner(UIParent, "ANCHOR_PRESERVE")
-    ItemRefTooltip:SetHyperlink(link)
-
-    if ItemRefTooltipTextLeft1 and ItemRefTooltipTextLeft1:IsVisible() then
-      local name = ItemRefTooltipTextLeft1:GetText()
-      ItemRefTooltip:Hide()
-
-      -- skip-wait for item retrieval
-      if name == (RETRIEVING_ITEM_INFO or "") then
-        if not ignore[i] then
-          if custom_id == i and custom_skip >= 3 then
-            -- ignore item and proceed
-            ignore[i] = true
-          elseif custom_id == i then
-            -- try again up to 3 times
-            custom_skip = custom_skip + 1
-            return
-          elseif custom_id ~= i then
-            -- give it another try
-            custom_id = i
-            custom_skip = 0
-            return
-          end
-        end
-      end
-
-      -- assign item to custom server table
-      if not pfDB["items"]["loc"][i] and not ignore[i] then
-        pfQuest_server["items"][i] = name
-      end
-    end
-  end
-
-  this.scanID = this.scanID + this.perloop
-end)
-
-function pfDatabase:ScanServer()
-  pfServerScan:Show()
-end
+-- pfExtend reads this table, which once listed the items found by a server scan.
+pfQuest_server = { ["items"] = {} }
 
 -- Add server-confirmed completions to the history. Never removes anything, and
 -- keeps the date and level of quests that are already known.

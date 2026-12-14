@@ -26,11 +26,8 @@ end)
 local resetHistory = ResetPopup("Do you really want to reset the quest history?", function()
   pfQuest_history = nil
 end)
-local resetCache = ResetPopup("Do you really want to reset the caches?", function()
-  pfQuest_questcache = nil
-end)
 local resetEverything = ResetPopup("Do you really want to reset everything?", function()
-  pfQuest_config, pfBrowser_fav, pfQuest_history, pfQuest_colors, pfQuest_server, pfQuest_questcache = nil
+  pfQuest_config, pfBrowser_fav, pfQuest_history, pfQuest_colors = nil
 end)
 
 -- The settings with their defaults. settings.lua builds the options pages from this
@@ -57,7 +54,6 @@ pfQuest_defconfig = {
   { text = "Reset", type = "header", page = "data" },
   { text = L["Reset Configuration"], type = "button", func = resetConfig },
   { text = L["Reset Quest History"], type = "button", func = resetHistory },
-  { text = L["Reset Cache"], type = "button", func = resetCache },
   { text = L["Reset Everything"], type = "button", func = resetEverything, note = "Each asks for confirmation, then reloads the UI." },
 
   { text = L["Map & Minimap"], type = "header", page = "map" },
@@ -206,7 +202,6 @@ pfQuestConfig:SetScript("OnEvent", function()
     pfQuestConfig:LoadConfig()
     pfQuestConfig:MigrateHistory()
 
-    pfQuest_questcache = pfQuest_questcache or {}
     pfQuest_history = pfQuest_history or {}
     pfQuest_colors = pfQuest_colors or {}
     pfQuest_config = pfQuest_config or {}

@@ -188,9 +188,8 @@ local function ColorItemResult(self)
   local _, _, _, color = GetItemQualityColor(quality)
   self.itemColor = color
 
-  local custom = pfQuest_server["items"][self.id] and " [|cff33ffcc!|r]" or ""
   self.text:SetText(
-    color .. "|Hitem:" .. self.id .. pfQuestCompat.itemsuffix .. "|h[" .. self.name .. "]|h|r" .. custom
+    color .. "|Hitem:" .. self.id .. pfQuestCompat.itemsuffix .. "|h[" .. self.name .. "]|h|r"
   )
   self.text:SetWidth(self.text:GetStringWidth())
   return true

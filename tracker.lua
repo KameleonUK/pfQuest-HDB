@@ -32,14 +32,7 @@ local function IsQuestComplete(value)
   return value == 1 or value == true
 end
 
-local function ResolveUniqueStaticQuestID(questid, title)
-  if type(questid) == "number" then return questid end
-  local candidates = title and pfDatabase.nameIndex.quests and pfDatabase.nameIndex.quests[title]
-  if candidates and table.getn(candidates) == 1 then return candidates[1] end
-end
-
-local function IsKnownObjectiveFreeQuest(questid, title)
-  questid = ResolveUniqueStaticQuestID(questid, title)
+local function IsKnownObjectiveFreeQuest(questid)
   if pfDB.quests.requireClientCompletion and pfDB.quests.requireClientCompletion[questid] then
     return false
   end
@@ -57,7 +50,7 @@ local function IsKnownObjectiveFreeQuest(questid, title)
 end
 
 local function IsQuestLogReady(qlogid, complete, questid, title)
-  local resolvedID = ResolveUniqueStaticQuestID(questid, title)
+  local resolvedID = type(questid) == "number" and questid or nil
   if pfDB.quests.requireClientCompletion and pfDB.quests.requireClientCompletion[resolvedID] then
     return IsQuestComplete(complete)
   end
@@ -754,7 +747,7 @@ function tracker.ButtonEvent(self)
       self.contentPending = true
       return
     end
-    local resolvedQID = ResolveUniqueStaticQuestID(qid, title)
+    local resolvedQID = type(qid) == "number" and qid or nil
     if resolvedQID and self.questid ~= resolvedQID then
       qid = resolvedQID
       self.questid = resolvedQID
