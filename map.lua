@@ -257,6 +257,43 @@ function pfMap:GetActiveQuestVariant(meta)
   return meta
 end
 
+-- pfMap.tooltips holds nodes by spawn name, and by "U:<creature ID>" or
+-- "O:<object ID>" when the node has an ID.
+local function GetTooltipKey(meta)
+  local id = tonumber(meta.spawnid)
+  if not id then return nil end
+  return meta.spawntype == pfQuest_Loc["Unit"] and "U:" .. id
+    or meta.spawntype == pfQuest_Loc["Object"] and "O:" .. id or nil
+end
+
+local function AddTooltip(key, title, map, node, replace)
+  if not key or not title then return end
+  pfMap.tooltips[key] = pfMap.tooltips[key] or {}
+  pfMap.tooltips[key][title] = pfMap.tooltips[key][title] or {}
+  if replace or not pfMap.tooltips[key][title][map] then
+    pfMap.tooltips[key][title][map] = node
+  end
+
+  -- reverse tooltip index for O(1) DeleteNode
+  pfMap.tooltipIndex[title] = pfMap.tooltipIndex[title] or {}
+  pfMap.tooltipIndex[title][key] = true
+end
+
+-- What is this tooltip showing? Returns whether it shows a creature, player or
+-- object of the world, and the key of that creature or object. Players and pets
+-- have no key: a tamed beast keeps the ID of the wild one.
+function pfMap:GetTooltipTarget(tooltip)
+  if tooltip:HasUnit() then
+    local _, guid = tooltip:GetUnitGUID()
+    local id = guid and C_PlayerInfo.GUIDIsCreature(guid) and C_CreatureInfo.GetCreatureID(guid)
+    return true, id and "U:" .. id or nil
+  elseif tooltip:HasGameObject() then
+    local _, id = tooltip:GetGameObject()
+    return true, id and "O:" .. id or nil
+  end
+  return false
+end
+
 pfMap.tooltip:SetScript("OnShow", function()
   local focus = GetMouseFocus()
   -- abort on pfQuest nodes
@@ -272,15 +309,17 @@ pfMap.tooltip:SetScript("OnShow", function()
     return
   end
 
-  local name = getglobal("GameTooltipTextLeft1") and getglobal("GameTooltipTextLeft1"):GetText() or "__NONE__"
-  local zone = pfMap:GetPlayerMapID()
+  local isWorldTarget, key = pfMap:GetTooltipTarget(GameTooltip)
+  if not isWorldTarget then
+    -- items and minimap blips only have a name
+    key = getglobal("GameTooltipTextLeft1") and getglobal("GameTooltipTextLeft1"):GetText() or "__NONE__"
+    key = string.gsub(key, "|c%x%x%x%x%x%x%x%x", "")
+    key = string.gsub(key, "|r", "")
+  end
 
-  -- remove all colors from received tooltip text
-  name = string.gsub(name, "|c%x%x%x%x%x%x%x%x", "")
-  name = string.gsub(name, "|r", "")
-
-  if pfMap.tooltips[name] and pfMap.tooltips[name] then
-    for title, obj in pairs(pfMap.tooltips[name]) do
+  if key and pfMap.tooltips[key] then
+    local zone = pfMap:GetPlayerMapID()
+    for title, obj in pairs(pfMap.tooltips[key]) do
       -- PFPARTY registers here too (it sets meta.spawn so its own map-pin
       -- tooltip keeps a real name instead of "Unknown"), but it has its own
       -- richer world-unit tooltip addition (HookGameTooltip in
@@ -801,6 +840,11 @@ function pfMap:AddNode(meta)
   -- skip early on existing nodes
   if pfMap.nodes[addon][map][coords][title] then
     local existing = pfMap.nodes[addon][map][coords][title]
+    -- Another creature of the same name can share this spot without getting a
+    -- node of its own.
+    if spawn and existing.spawn == spawn then
+      AddTooltip(GetTooltipKey(meta), title, map, existing)
+    end
     -- Quest progress can change an ender from the incomplete grey question
     -- mark to the completed yellow question mark without changing its title,
     -- coordinate, or priority layer. Treat that as a real node update before
@@ -867,12 +911,8 @@ function pfMap:AddNode(meta)
             existing.sharedspawns = existing.sharedspawns or { [existing.spawn] = true }
             existing.sharedspawns[spawn] = true
 
-            pfMap.tooltips[spawn] = pfMap.tooltips[spawn] or {}
-            pfMap.tooltips[spawn][title] = pfMap.tooltips[spawn][title] or {}
-            pfMap.tooltips[spawn][title][map] = existing
-
-            pfMap.tooltipIndex[title] = pfMap.tooltipIndex[title] or {}
-            pfMap.tooltipIndex[title][spawn] = true
+            AddTooltip(spawn, title, map, existing, true)
+            AddTooltip(GetTooltipKey(meta), title, map, existing, true)
 
             -- The map pin stays visually merged, but its tooltip needs to
             -- refresh so it can list every creature sharing this location.
@@ -994,16 +1034,9 @@ function pfMap:AddNode(meta)
   end
 
   -- add to gametooltips
-  if spawn and title then
-    pfMap.tooltips[spawn] = pfMap.tooltips[spawn] or {}
-    pfMap.tooltips[spawn][title] = pfMap.tooltips[spawn][title] or {}
-    pfMap.tooltips[spawn][title][map] = pfMap.tooltips[spawn][title][map] or similar_nodes[sindex]
-
-    -- maintain reverse tooltip index for O(1) DeleteNode
-    if not pfMap.tooltipIndex[title] then
-      pfMap.tooltipIndex[title] = {}
-    end
-    pfMap.tooltipIndex[title][spawn] = true
+  if spawn then
+    AddTooltip(spawn, title, map, similar_nodes[sindex])
+    AddTooltip(GetTooltipKey(meta), title, map, similar_nodes[sindex])
   end
 
   pfMap.queue_update = GetTime()

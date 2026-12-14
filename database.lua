@@ -311,6 +311,22 @@ function pfDatabase:HasQuestItem(itemID)
   return itemID and (C_Item.GetItemCount(itemID) or 0) > 0 or false
 end
 
+-- Ask the server for an item's data. ITEM_DATA_LOAD_RESULT(itemID, success)
+-- fires when it answers, for everyone who asked.
+local itemRequests = {}
+local itemRequestEvents = CreateFrame("Frame")
+itemRequestEvents:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+itemRequestEvents:SetScript("OnEvent", function()
+  if arg1 then itemRequests[arg1] = nil end
+end)
+
+function pfDatabase:RequestItemData(itemID)
+  itemID = tonumber(itemID)
+  if not itemID or itemID <= 0 or itemRequests[itemID] then return end
+  itemRequests[itemID] = true
+  C_Item.RequestLoadItemDataByID(itemID)
+end
+
 pfDatabase.TrackQuestItemDependency = function(self, itemID, qid)
   itemID = tonumber(itemID)
   if not itemID then return end

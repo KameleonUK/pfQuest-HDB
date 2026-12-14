@@ -181,34 +181,29 @@ local function ResultButtonEnter()
   end
 end
 
-local function ResultButtonUpdate()
-  this.refreshCount = this.refreshCount + 1
+-- Colours an item result by its quality. Returns false while that is unknown.
+local function ColorItemResult(self)
+  local quality = C_Item.GetItemQualityByID(self.id)
+  if not quality then return false end
+  local _, _, _, color = GetItemQualityColor(quality)
+  self.itemColor = color
 
-  if not this.itemColor then
-    GameTooltip:SetHyperlink("item:" .. this.id .. pfQuestCompat.itemsuffix)
-    GameTooltip:Hide()
-
-    local _, _, itemQuality = GetItemInfo(this.id)
-    if itemQuality then
-      local r = ceil(ITEM_QUALITY_COLORS[itemQuality].r * 255)
-      local g = ceil(ITEM_QUALITY_COLORS[itemQuality].g * 255)
-      local b = ceil(ITEM_QUALITY_COLORS[itemQuality].b * 255)
-      this.itemColor = "|c" .. string.format("ff%02x%02x%02x", r, g, b)
-    end
-  end
-
-  if this.itemColor then
-    local custom = pfQuest_server["items"][this.id] and " [|cff33ffcc!|r]" or ""
-    this.text:SetText(
-      this.itemColor .. "|Hitem:" .. this.id .. pfQuestCompat.itemsuffix .. "|h[" .. this.name .. "]|h|r" .. custom
-    )
-    this.text:SetWidth(this.text:GetStringWidth())
-  end
-
-  if this.refreshCount > 10 or this.itemColor then
-    this:SetScript("OnUpdate", nil)
-  end
+  local custom = pfQuest_server["items"][self.id] and " [|cff33ffcc!|r]" or ""
+  self.text:SetText(
+    color .. "|Hitem:" .. self.id .. pfQuestCompat.itemsuffix .. "|h[" .. self.name .. "]|h|r" .. custom
+  )
+  self.text:SetWidth(self.text:GetStringWidth())
+  return true
 end
+
+local itemResultEvents = CreateFrame("Frame")
+itemResultEvents:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+itemResultEvents:SetScript("OnEvent", function()
+  local tab = arg2 and pfBrowser and pfBrowser.tabs and pfBrowser.tabs["items"]
+  for _, button in pairs(tab and tab.buttons or {}) do
+    if button.id and button.name and not button.itemColor and tonumber(button.id) == arg1 then ColorItemResult(button) end
+  end
+end)
 
 local function ResultButtonClick()
   local meta = { ["addon"] = "PFDB" }
@@ -596,10 +591,10 @@ local function ResultButtonReload(self)
       end
     end
 
-    self.text:SetText("|cffff5555[?] |cffffffff" .. self.name)
-
-    self.refreshCount = 0
-    self:SetScript("OnUpdate", ResultButtonUpdate)
+    if not ColorItemResult(self) then
+      self.text:SetText("|cffff5555[?] |cffffffff" .. self.name)
+      pfDatabase:RequestItemData(self.id)
+    end
   end
 
   self.text:SetWidth(self.text:GetStringWidth())
