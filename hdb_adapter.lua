@@ -863,6 +863,50 @@ function pfDatabase:GetQuestObjectiveHDB(id)
   return record and record.objective or nil
 end
 
+-- Unknown/zero chances can represent scripted acquisition. Only known
+-- positive loot chances are restricted; vendor availability is separate.
+local function MeetsDropChance(pin)
+  local chance = tonumber(pin.chance)
+  return pin.originKind ~= "I" or pin.sourceKind == "V" or not chance
+    or chance <= 0 or chance >= (tonumber(pfQuest_config.mindropchance) or 0)
+end
+
+local function IsObjectiveDone(pin, states)
+  local origin = states[pin.originKind or pin.targetKind]
+  return origin and origin[pin.originID or pin.targetID] == "DONE"
+end
+
+-- The zone to open for a quest in the log: where its unfinished objectives are.
+-- hubMap, the zone of the turn-in (or of the quest giver), is used once the quest is
+-- complete or has no objectives on a zone map. It also wins while it holds a fair
+-- share of the objectives: a neighboring zone often has more of the same creature.
+local function PickQuestMap(pins, states, complete, hubMap)
+  if complete then return hubMap end
+  local counts, best = {}, nil
+  for _, pin in ipairs(pins or {}) do
+    if pin.phase == "obj" and pin.zoneID and pfMap:IsZoneMapID(pin.zoneID)
+        and not IsObjectiveDone(pin, states) and MeetsDropChance(pin) then
+      counts[pin.zoneID] = (counts[pin.zoneID] or 0) + 1
+    end
+  end
+  for zone, count in pairs(counts) do
+    if not best or count > counts[best] or count == counts[best] and zone < best then best = zone end
+  end
+  if not best or (counts[hubMap or 0] or 0) >= counts[best] * 0.25 then return hubMap or best end
+  return best
+end
+
+function pfDatabase:GetQuestLogMapHDB(id, qlogid, callback)
+  return pfDatabase:GetQuestHubMapHDB(id, function(hubMap)
+    local accepted = pfQuestHearthDB:GetQuestMapPinsAsync(id, function(result)
+      local identity = GetActiveQuestCache()[id] or { id = id, hasObjectives = result and result.hasObjectives }
+      local states, complete = pfDatabase:GetQuestObjectiveStates(qlogid, identity)
+      callback(PickQuestMap(result and result.pins, states or {}, complete, hubMap))
+    end)
+    if not accepted then callback(hubMap) end
+  end)
+end
+
 -- Dense cached quests are materialized over frames, not inside SQL callbacks.
 local pendingPinRenders = {}
 local pinRenderDriver
@@ -909,22 +953,14 @@ local function RenderPinRange(id, qlogid, record, first, last)
   local states = record.states or { U = {}, O = {}, I = {} }
   for index = first, last do
     local pin = record.pins[index]
-    local origin = states[pin.originKind or pin.targetKind]
-    local objectiveDone = origin and origin[pin.originID or pin.targetID] == "DONE"
     local requirement = pin.originKind == "IR" and (pin.itemTitle or pfDB.items.loc[pin.originID]) or nil
     -- An IR link means a carried quest item enables a target interaction.
     -- Match normal SearchQuestID: do not display that target until the item
     -- is present, and watch it so bag updates trigger a quest refresh.
     local requirementReady = not requirement or pfDatabase:HasQuestItem(pin.originID)
     if requirement then pfDatabase:TrackQuestItemDependency(pin.originID, id) end
-    -- Unknown/zero chances can represent scripted acquisition. Only known
-    -- positive loot chances are restricted; vendor availability is separate.
-    local minChance = tonumber(pfQuest_config.mindropchance) or 0
-    local chance = tonumber(pin.chance)
-    local chanceOK = pin.originKind ~= "I" or pin.sourceKind == "V" or not chance
-      or chance <= 0 or chance >= minChance
-    if chanceOK and ((pin.phase == "end" and pfQuest_config["currentquestgivers"] == "1")
-      or (pin.phase == "obj" and not record.complete and not objectiveDone))
+    if MeetsDropChance(pin) and ((pin.phase == "end" and pfQuest_config["currentquestgivers"] == "1")
+      or (pin.phase == "obj" and not record.complete and not IsObjectiveDone(pin, states)))
       and requirementReady
     then
       AddPin(id, qlogid, record, pin, record.complete)

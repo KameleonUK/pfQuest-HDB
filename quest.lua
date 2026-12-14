@@ -20,9 +20,7 @@ pfQuest_global = pfQuest_global or {}
 
 pfQuest.defaultdburl = "https://database.ravencraft.io/?quest="
 
--- The Quest Log's Show button should lead to the quest hub when one is
--- known. Objective spawn density can otherwise send it to a nearby zone
--- with more creatures, even when the quest begins and ends elsewhere.
+-- The zone where a quest is turned in, or else where it begins
 function pfQuest:GetQuestHubMap(id)
   local quest = pfDB.quests and pfDB.quests.data and pfDB.quests.data[id]
   if not quest then
@@ -1045,17 +1043,12 @@ function pfQuest:AddQuestLogIntegration()
 
     local maps, meta = {}, { ["addon"] = "PFQUEST", ["qlogid"] = questIndex }
     if type(pfDatabase.SearchQuestIDHDB) == "function" and pfDatabase:SearchQuestIDHDB(id, meta) then
-      -- Native quest rows can exist without a matching entry in the legacy
-      -- Lua table. Wait for the HDB start/end hub lookup before opening the
-      -- map; static data remains the fallback for non-HDB or incomplete rows.
       local fallbackMap = pfQuest:GetQuestHubMap(id)
-      if type(pfDatabase.GetQuestHubMapHDB) == "function"
-        and pfDatabase:GetQuestHubMapHDB(id, function(hubMap)
-          pfMap:ShowMapID(hubMap or fallbackMap)
-        end) then
-        return
+      if not pfDatabase:GetQuestLogMapHDB(id, questIndex, function(map)
+        pfMap:ShowMapID(map or fallbackMap)
+      end) then
+        pfMap:ShowMapID(fallbackMap)
       end
-      pfMap:ShowMapID(fallbackMap)
       return
     end
     maps = pfDatabase:SearchQuestID(id, meta, maps)

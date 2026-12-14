@@ -712,17 +712,29 @@ function pfMap:ShowMapID(map)
   return nil
 end
 
-function pfMap:SetMapByID(id)
-  local search = pfDB["zones"]["loc"][id]
-
-  for cid, cname in pairs({ GetMapContinents() }) do
-    for mid, mname in pairs({ GetMapZones(cid) }) do
-      if mname == search then
-        SetMapZoom(cid, mid)
-        return
+-- The position of a zone in GetMapZones: continent, zone; or nil. Names can differ
+-- between the database and the client, so look for both.
+local zoneIndexCache = {}
+local function FindZoneIndex(id)
+  id = tonumber(id)
+  if not id then return nil end
+  if zoneIndexCache[id] == nil then
+    zoneIndexCache[id] = false
+    local info = C_Map.GetMapInfo(id)
+    local name, clientName = pfDB["zones"]["loc"][id], info and info.name
+    for cid in pairs({ GetMapContinents() }) do
+      for mid, zone in pairs({ GetMapZones(cid) }) do
+        if zone == name or zone == clientName then zoneIndexCache[id] = { cid, mid } end
       end
     end
   end
+  local index = zoneIndexCache[id]
+  if index then return index[1], index[2] end
+end
+
+function pfMap:SetMapByID(id)
+  local cid, mid = FindZoneIndex(id)
+  if cid then SetMapZoom(cid, mid) end
 end
 
 local customids = {
@@ -759,23 +771,8 @@ end
 -- A map returned by GetMapZones is a normal world/zone surface.  Browser
 -- searches can find an NPC both outside an instance and just inside it; when
 -- their source counts tie, opening the outdoor zone is the useful default.
-local zoneMapCache = {}
 function pfMap:IsZoneMapID(id)
-  id = tonumber(id)
-  if not id then return false end
-  if zoneMapCache[id] ~= nil then return zoneMapCache[id] end
-
-  for cid in pairs({ GetMapContinents() }) do
-    for _, name in pairs({ GetMapZones(cid) }) do
-      if pfMap:GetMapIDByName(name) == id then
-        zoneMapCache[id] = true
-        return true
-      end
-    end
-  end
-
-  zoneMapCache[id] = false
-  return false
+  return FindZoneIndex(id) and true or false
 end
 
 function pfMap:AddNode(meta)
