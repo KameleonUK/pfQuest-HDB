@@ -58,6 +58,10 @@ For automatic questing, nameplate icons and party features, see [pfQuest-turtle]
 | `/db` | Lists all commands |
 | `/db debug` | Lists the troubleshooting commands |
 
+## Report a problem
+
+[Open an issue](https://github.com/KameleonUK/pfQuest-HDB/issues) and say what you expected and what happened. Include the quest or creature name, the map and coordinates, and any error text. The [support guide](https://github.com/KameleonUK/pfQuest-HDB/blob/classicapi/SUPPORT.md#report-a-problem) lists what else helps.
+
 ## Development
 
 The `classicapi` branch holds this edition, and `main` mirrors the original project. The database file isn't in the source; see [HDB.md](HDB.md) and the [provider notes](provider/README.md) for how it is built.
