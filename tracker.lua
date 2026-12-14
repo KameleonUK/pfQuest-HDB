@@ -66,7 +66,7 @@ local function IsQuestLogReady(qlogid, complete, questid, title)
   if objectives and objectives > 0 then
     for i = 1, objectives do
       local text, kind, done = compat.GetQuestLogLeaderBoard(i, qlogid)
-      text, kind, done = pfDatabase:NormalizeQuestItemObjective(resolvedID, text, kind, done)
+      text, kind, done = pfDatabase:NormalizeQuestItemObjective(resolvedID, text, kind, done, (GetQuestLogLeaderBoardID(i, qlogid)))
       if not done then return false end
     end
     return true
@@ -677,7 +677,8 @@ local function ResolveTrackerQuestRow(title, index)
     if rowTitle == title and not header then return index end
   end
   local match
-  for row = 1, GetNumQuestLogEntries() do
+  -- 40 rows: quests under a collapsed header can lie beyond the visible entries
+  for row = 1, 40 do
     local rowTitle, _, _, header = compat.GetQuestLogTitle(row)
     if rowTitle == title and not header then
       if match then return nil end -- duplicate titles need canonical identity
@@ -783,7 +784,7 @@ function tracker.ButtonEvent(self)
       -- populate cache and compute progress in one pass
       for i = 1, objectives, 1 do
         local text, type, done = compat.GetQuestLogLeaderBoard(i, qlogid)
-        text, type, done = pfDatabase:NormalizeQuestItemObjective(qid, text, type, done)
+        text, type, done = pfDatabase:NormalizeQuestItemObjective(qid, text, type, done, (GetQuestLogLeaderBoardID(i, qlogid)))
         board_cache[i] = { text, type, done }
         if not done then allObjectivesDone = false end
         local _, _, obj, objNum, objNeeded = strfind(gsub(text, "\239\188\154", ":"), "(.*):%s*([%d]+)%s*/%s*([%d]+)")

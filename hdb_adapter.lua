@@ -602,7 +602,7 @@ function pfDatabase:SearchQuestPreviewHDB(id, meta, callback)
       local pin = record.pins[index]
       local render = pin.phase == "obj" or pfQuest_config["currentquestgivers"] == "1"
       local requirement = pin.originKind == "IR" and (pin.itemTitle or pfDB.items.loc[pin.originID])
-      if render and (not requirement or (pfDatabase.itemlist and pfDatabase.itemlist.db and pfDatabase.itemlist.db[requirement])) then
+      if render and (not requirement or pfDatabase:HasQuestItem(pin.originID)) then
         local nodeMeta = {}
         if meta then for key, value in pairs(meta) do nodeMeta[key] = value end end
         nodeMeta.questid, nodeMeta.quest = id, record.title
@@ -915,9 +915,8 @@ local function RenderPinRange(id, qlogid, record, first, last)
     -- An IR link means a carried quest item enables a target interaction.
     -- Match normal SearchQuestID: do not display that target until the item
     -- is present, and watch it so bag updates trigger a quest refresh.
-    local requirementReady = not requirement
-      or (pfDatabase.itemlist and pfDatabase.itemlist.db and pfDatabase.itemlist.db[requirement])
-    if requirement then pfDatabase:TrackQuestItemDependency(requirement, id) end
+    local requirementReady = not requirement or pfDatabase:HasQuestItem(pin.originID)
+    if requirement then pfDatabase:TrackQuestItemDependency(pin.originID, id) end
     -- Unknown/zero chances can represent scripted acquisition. Only known
     -- positive loot chances are restricted; vendor availability is separate.
     local minChance = tonumber(pfQuest_config.mindropchance) or 0

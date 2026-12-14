@@ -5,6 +5,8 @@
 -- Keep REQUIRED in sync with the code.
 local REQUIRED = {
   "C_QuestLog.GetQuestIDForLogIndex",
+  "GetQuestLogLeaderBoardID",
+  "C_Item.GetItemCount",
   "C_Minimap.GetViewRadius",
 }
 

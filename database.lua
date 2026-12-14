@@ -297,23 +297,33 @@ pfDatabase.tracking:SetScript("OnEvent", function()
   this:UnregisterAllEvents()
 end)
 
--- track questitems to maintain object requirements
+-- Track the quest items whose presence reveals other targets. Both tables are
+-- keyed by item ID: registry holds the quests that need the item, and db holds
+-- whether it was carried at the last check.
 pfDatabase.itemlist = CreateFrame("Frame", "pfDatabaseQuestItemTracker", UIParent)
 pfDatabase.itemlist.update = 0
 pfDatabase.itemlist.db = {}
-pfDatabase.itemlist.db_tmp = {}
 pfDatabase.itemlist.registry = {}
-pfDatabase.TrackQuestItemDependency = function(self, item, qid)
-  self.itemlist.registry[item] = qid
-  -- only set the deadline if a scan isn't already pending
-  if not self.itemlist.pending then
-    self.itemlist.update = GetTime() + 0.5
-    self.itemlist.pending = true
-    self.itemlist:Show()
-  end
+
+-- Includes equipped items and the keyring
+function pfDatabase:HasQuestItem(itemID)
+  itemID = tonumber(itemID)
+  return itemID and (C_Item.GetItemCount(itemID) or 0) > 0 or false
 end
 
-pfDatabase.itemlist:RegisterEvent("BAG_UPDATE")
+pfDatabase.TrackQuestItemDependency = function(self, itemID, qid)
+  itemID = tonumber(itemID)
+  if not itemID then return end
+  local quests = self.itemlist.registry[itemID]
+  if not quests then
+    quests = {}
+    self.itemlist.registry[itemID] = quests
+    self.itemlist.db[itemID] = self:HasQuestItem(itemID)
+  end
+  quests[qid] = true
+end
+
+pfDatabase.itemlist:RegisterEvent("BAG_UPDATE_DELAYED")
 pfDatabase.itemlist:SetScript("OnEvent", function()
   pfDatabase.questItemsSettleAt = GetTime() + 0.25
   -- only set the deadline on the first event in a burst
@@ -329,66 +339,30 @@ pfDatabase.itemlist:SetScript("OnUpdate", function()
     return
   end
 
-  -- clear pending flag so the next BAG_UPDATE burst can schedule a new scan
+  -- clear pending flag so the next bag update can schedule a new check
   this.pending = false
 
-  -- remove obsolete registry entries
-  for item, qid in pairs(this.registry) do
-    if not pfQuest.questlog[qid] then
-      this.registry[item] = nil
+  local changed
+  for itemID, quests in pairs(this.registry) do
+    -- remove quests that are no longer in the log
+    for qid in pairs(quests) do
+      if not pfQuest.questlog[qid] then quests[qid] = nil end
     end
-  end
 
-  -- swap db and db_tmp: db_tmp becomes the new db, old db becomes previous
-  local previous = this.db
-  this.db = this.db_tmp
-  this.db_tmp = previous
-
-  -- clear the new db in-place (avoids table allocation)
-  for k in pairs(this.db) do
-    this.db[k] = nil
-  end
-
-  -- fill new item db with bag items
-  for bag = 4, 0, -1 do
-    for slot = 1, GetContainerNumSlots(bag) do
-      local link = GetContainerItemLink(bag, slot)
-      local _, _, parse = strfind((link or ""), "(%d+):")
-      if parse then
-        local item = GetItemInfo(parse)
-        if item then
-          this.db[item] = true
-        end
+    if not next(quests) then
+      this.registry[itemID] = nil
+      this.db[itemID] = nil
+    else
+      local carried = pfDatabase:HasQuestItem(itemID)
+      if carried ~= this.db[itemID] then
+        this.db[itemID] = carried
+        -- forget the quests, so that the next scan draws them again
+        for qid in pairs(quests) do pfQuest.questlog[qid] = nil end
+        changed = true
       end
     end
   end
-
-  -- fill new item db with equipped items
-  for i = 1, 19 do
-    if GetInventoryItemLink("player", i) then
-      local _, _, link = string.find(GetInventoryItemLink("player", i), "(item:%d+:%d+:%d+:%d+)")
-      local item = GetItemInfo(link)
-      if item then
-        this.db[item] = true
-      end
-    end
-  end
-
-  -- find new items
-  for item in pairs(this.db) do
-    if not previous[item] and this.registry[item] then
-      pfQuest.questlog[this.registry[item]] = nil
-      pfQuest:UpdateQuestlog()
-    end
-  end
-
-  -- find removed items
-  for item in pairs(previous) do
-    if not this.db[item] and this.registry[item] then
-      pfQuest.questlog[this.registry[item]] = nil
-      pfQuest:UpdateQuestlog()
-    end
-  end
+  if changed then pfQuest:UpdateQuestlog() end
 
   if pfDatabase.RefreshCarriedQuestObjectivesHDB then
     pfDatabase:RefreshCarriedQuestObjectivesHDB()
@@ -625,39 +599,101 @@ local function clear_parse_obj()
   end
 end
 
--- Count a specific item across carried bags. Some 1.12 client builds report
--- only one stack in GetQuestLogLeaderBoard after a stack split; the map must
--- use the player's real carried total for item objective completion.
+-- Some 1.12 client builds report only one stack in GetQuestLogLeaderBoard after
+-- a stack split, so item objectives use the player's real carried total.
 local function CountCarriedItem(itemID)
-  local total = 0
-  for bag = 0, 4 do
-    local slots = GetContainerNumSlots(bag) or 0
-    for slot = 1, slots do
-      local link = GetContainerItemLink(bag, slot)
-      local linkedID
-      if link then
-        local _, _, parsedID = strfind(link, "item:(%d+)")
-        linkedID = parsedID
-      end
-      if linkedID and tonumber(linkedID) == itemID then
-        local _, count = GetContainerItemInfo(bag, slot)
-        total = total + (count or 1)
-      end
-    end
-  end
-  return total
+  return C_Item.GetItemCount(itemID) or 0
 end
 
 -- Correct clients that report just one stack for a collect objective.
-function pfDatabase:NormalizeQuestItemObjective(questid, text, kind, done)
+-- itemID is optional: without it, the item is found by its objective text.
+function pfDatabase:NormalizeQuestItemObjective(questid, text, kind, done, itemID)
   if kind ~= "item" or not text then return text, kind, done end
   local _, _, name, current, needed = strfind(text, "(.*):%s*(%d+)%s*/%s*(%d+)")
-  local record = pfQuest and pfQuest.hdbActiveQuestCache and pfQuest.hdbActiveQuestCache[questid]
-  local itemID = record and record.itemIDsByName and record.itemIDsByName[name]
+  if not itemID then
+    local record = pfQuest and pfQuest.hdbActiveQuestCache and pfQuest.hdbActiveQuestCache[questid]
+    itemID = record and record.itemIDsByName and record.itemIDsByName[name]
+  end
   if not itemID or not needed then return text, kind, done end
   local carried = CountCarriedItem(itemID)
   local required = tonumber(needed)
   return string.format("%s: %d/%d", name, math.min(carried, required), required), kind, carried >= required
+end
+
+-- Returns two values: write ipairs((pfDatabase:GetQuestLogRows())), because a second
+-- argument breaks ipairs on Lua 5.0.
+-- Every quest in the log as a list of { row, id, title, level, complete }. Rows
+-- under a collapsed header can lie beyond GetNumQuestLogEntries, so look at all
+-- possible rows until every quest is found, as UpdateQuestlog does. The id is nil
+-- while it is unresolved. The second value is false if quests were left out, so
+-- callers don't mistake an incomplete log for dropped quests.
+function pfDatabase:GetQuestLogRows()
+  local rows = {}
+  local _, total = GetNumQuestLogEntries()
+  total = total or 0
+  for row = 1, 40 do
+    if table.getn(rows) >= total then break end
+    local title, level, _, header, _, complete = compat.GetQuestLogTitle(row)
+    if title and not header then
+      local ids = self:GetQuestIDs(row, true)
+      table.insert(rows, {
+        row = row,
+        id = ids and tonumber(ids[1]),
+        title = title,
+        level = level,
+        complete = complete == 1 or complete == true,
+      })
+    end
+  end
+  return rows, table.getn(rows) >= total
+end
+
+-- Reads one objective as { id, kind, name, current, total, done }, or nil when it
+-- has no progress count. kind is "U", "O" or "I". The id is nil while the client
+-- still loads the quest, so callers need the name as a fallback.
+function pfDatabase:GetQuestLogObjective(index, row)
+  local text, kind, done = compat.GetQuestLogLeaderBoard(index, row)
+  if not text then return nil end
+  local id, idKind = GetQuestLogLeaderBoardID(index, row)
+  kind = idKind or kind
+  local _, _, name, current, total = strfind(text, "(.*):%s*(%d+)%s*/%s*(%d+)")
+  if not name then
+    -- some languages order the text differently
+    name, current, total = pfUI.api.cmatch(text, kind == "monster" and QUEST_MONSTERS_KILLED or QUEST_OBJECTS_FOUND)
+    if not name or not tonumber(current) or not tonumber(total) then return nil end
+  end
+  return {
+    id = id,
+    kind = kind == "item" and "I" or kind == "object" and "O" or kind == "monster" and "U" or nil,
+    name = gsub(name, "^%s*(.-)%s*$", "%1"),
+    current = tonumber(current),
+    total = tonumber(total),
+    done = done and true or false,
+  }
+end
+
+-- Does this quest-log objective (see GetQuestLogObjective) ask for this database
+-- target? IDs decide. An equal name is accepted too, because the database can list
+-- several creatures of one name. Part of a name only counts without an ID.
+function pfDatabase:ObjectiveMatchesTarget(objective, target)
+  local kind = target.originKind or target.targetKind
+  local id, title
+  if kind == "I" then
+    id, title = target.originID, target.itemTitle
+  elseif kind == target.targetKind then
+    id, title = target.originID or target.targetID, target.title
+  else
+    return false
+  end
+
+  if objective.id then
+    if objective.kind ~= kind then return false end
+    if objective.id == id then return true end
+  end
+  if not title or title == "" then return false end
+  local name = gsub(gsub(objective.name, " slain$", ""), " killed$", "")
+  if name == title then return true end
+  return not objective.id and strfind(objective.name, title, 1, true) and true or false
 end
 
 -- Small public snapshot used by the optional HDB active-quest adapter. The
@@ -689,24 +725,35 @@ function pfDatabase:GetQuestObjectiveStates(qlogid, identity)
   local allDone = true
   for index = 1, objectives do
     local text, kind, done = compat.GetQuestLogLeaderBoard(index, qlogid)
-    text, kind, done = self:NormalizeQuestItemObjective(identity and identity.id, text, kind, done)
+    local objectiveID, objectiveKind = GetQuestLogLeaderBoardID(index, qlogid)
+    kind = objectiveKind or kind
+    text, kind, done = self:NormalizeQuestItemObjective(identity and identity.id, text, kind, done, objectiveID)
     local objectiveDone = done and true or false
     local talk = identity and pfDB.quests.talkObjectives and pfDB.quests.talkObjectives[identity.id]
     for unitID, row in pairs(talk or {}) do
       if row == index then states.U[unitID] = objectiveDone and "DONE" or "PROG" end
     end
-    if kind == "monster" then
-      local name, current, needed = pfUI.api.cmatch(text, QUEST_MONSTERS_KILLED)
+    if kind == "monster" or kind == "object" then
+      local name, current, needed = pfUI.api.cmatch(text, kind == "object" and QUEST_OBJECTS_FOUND or QUEST_MONSTERS_KILLED)
+      current, needed = tonumber(current), tonumber(needed)
       local state = ((current and needed and current + 0 >= needed + 0) or done) and "DONE" or "PROG"
       objectiveDone = state == "DONE"
+      local matched
+      if objectiveID then
+        local originKind = kind == "object" and "O" or "U"
+        states[originKind][objectiveID] = state
+        matched = identity and identity.targets and identity.targets[originKind]
+          and identity.targets[originKind][objectiveID]
+      end
+      -- The database can list further creatures of the same name
       if name then
-        local matched
         for pinIndex = 1, table.getn(identity and identity.pins or {}) do
           local pin = identity.pins[pinIndex]
           local originKind = pin.originKind or pin.targetKind
           local originID = pin.originID or pin.targetID
           if (originKind == "U" or originKind == "O") and pin.title == name and originID then
-            states[originKind][originID] = state
+            -- another objective may already have set this one by its ID
+            states[originKind][originID] = originID == objectiveID and state or states[originKind][originID] or state
             matched = true
           end
         end
@@ -722,9 +769,9 @@ function pfDatabase:GetQuestObjectiveStates(qlogid, identity)
         local matched
         local itemIDs = {}
         local knownID = identity and identity.itemIDsByName and identity.itemIDsByName[name]
-        if knownID then
-          itemIDs[knownID], matched = true, true
-        else
+        if objectiveID then itemIDs[objectiveID], matched = true, true end
+        if knownID then itemIDs[knownID], matched = true, true end
+        if not matched then
         for pinIndex = 1, table.getn(identity and identity.pins or {}) do
           local pin = identity.pins[pinIndex]
           if pin.originKind == "I" and pin.itemTitle == name and pin.originID then
@@ -1816,8 +1863,8 @@ function pfDatabase:SearchQuestID(id, meta, maps)
               skip_objects = skip_objects or {}
               skip_objects[math.abs(object)] = true
 
-              pfDatabase:TrackQuestItemDependency(requirement, id)
-              if pfDatabase.itemlist.db[requirement] then
+              pfDatabase:TrackQuestItemDependency(item, id)
+              if pfDatabase:HasQuestItem(item) then
                 maps = pfDatabase:SearchObjectID(math.abs(object), meta, maps)
               end
             elseif object > 0 then
@@ -1830,8 +1877,8 @@ function pfDatabase:SearchQuestID(id, meta, maps)
               skip_creatures = skip_creatures or {}
               skip_creatures[math.abs(object)] = true
 
-              pfDatabase:TrackQuestItemDependency(requirement, id)
-              if pfDatabase.itemlist.db[requirement] then
+              pfDatabase:TrackQuestItemDependency(item, id)
+              if pfDatabase:HasQuestItem(item) then
                 maps = pfDatabase:SearchMobID(math.abs(object), meta, maps)
               end
             end

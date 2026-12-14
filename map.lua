@@ -392,6 +392,14 @@ local function MatchMonsterObjective(text, spawn)
   end
 end
 
+-- Is this item name, as stored on a map node, the item of this objective?
+local function ObjectiveIsItem(questID, item, objectiveID, objectiveName)
+  if not objectiveName then return false end
+  if item == objectiveName then return true end
+  local record = objectiveID and questID and pfQuest.hdbActiveQuestCache and pfQuest.hdbActiveQuestCache[questID]
+  return record and record.itemIDsByName and record.itemIDsByName[item] == objectiveID or false
+end
+
 function pfMap:ShowTooltip(meta, tooltip)
   local catch = nil
   local catch_obj = nil
@@ -402,7 +410,8 @@ function pfMap:ShowTooltip(meta, tooltip)
     local metaQuestID = tonumber(meta["questid"])
     local activeQuest = metaQuestID and pfQuest.questlog and pfQuest.questlog[metaQuestID]
     -- scan all quest entries for matches
-    for qid = 1, GetNumQuestLogEntries() do
+    -- (40 rows: quests under a collapsed header can lie beyond the visible entries)
+    for qid = 1, 40 do
       local qtitle, _, _, header, _, complete = compat.GetQuestLogTitle(qid)
 
       -- Marker metadata can retain a positional row after accept/turn-in.
@@ -423,12 +432,20 @@ function pfMap:ShowTooltip(meta, tooltip)
         if objectives then
           for i = 1, objectives, 1 do
             local text, type, finished = compat.GetQuestLogLeaderBoard(i, qid)
+            local objectiveID = GetQuestLogLeaderBoardID(i, qid)
+            local sameID = objectiveID and objectiveID == tonumber(meta["spawnid"])
 
             if type == "monster" or meta["QTYPE"] == "UNIT_OBJECTIVE"
                 or meta["QTYPE"] == "UNIT_OBJECTIVE_ITEMREQ" then
               -- kill
               local matchedObjective = meta["spawn"]
               local monsterName, objNum, objNeeded = MatchMonsterObjective(text, matchedObjective)
+              if not monsterName and sameID and matchedObjective and type == "monster"
+                  and (meta["QTYPE"] == "UNIT_OBJECTIVE" or meta["QTYPE"] == "UNIT_OBJECTIVE_ITEMREQ") then
+                -- The quest words its objective differently from the creature's name
+                local _, _, progress, required = strfind(text or "", "(%d+)%s*/%s*(%d+)")
+                if progress then monsterName, objNum, objNeeded = matchedObjective, progress, required end
+              end
               if not monsterName and meta["QTYPE"] == "UNIT_OBJECTIVE_ITEMREQ"
                   and meta["relatedobjectives"] then
                 for objectiveName in pairs(meta["relatedobjectives"]) do
@@ -448,7 +465,8 @@ function pfMap:ShowTooltip(meta, tooltip)
               -- Direct object objectives use the same localized progress
               -- format as item objectives, but have no drop-rate item entry.
               local objectName, objNum, objNeeded = pfUI.api.cmatch(text, QUEST_OBJECTS_FOUND)
-              if objectName and meta["spawn"] == objectName then
+              if objectName and objNum and objNeeded
+                  and (meta["spawn"] == objectName or (sameID and type == "object")) then
                 catch_obj = true
                 local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
                 tooltip:AddLine("|cffaaaaaa- |r" .. objectName .. ": " .. objNum .. "/" .. objNeeded, r, g, b)
@@ -458,7 +476,7 @@ function pfMap:ShowTooltip(meta, tooltip)
               local itemName, objNum, objNeeded = pfUI.api.cmatch(text, QUEST_OBJECTS_FOUND)
 
               for mid, item in pairs(meta["item"]) do
-                if item == itemName then
+                if ObjectiveIsItem(metaQuestID, item, objectiveID, itemName) then
                   catch_obj = true
                   local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
                   local dr, dg, db = pfMap.tooltip:GetColor(tonumber(meta["droprate"]), 100)
@@ -485,7 +503,7 @@ function pfMap:ShowTooltip(meta, tooltip)
               local itemName, objNum, objNeeded = pfUI.api.cmatch(text, QUEST_OBJECTS_FOUND)
 
               for mid, item in pairs(meta["item"]) do
-                if item == itemName then
+                if ObjectiveIsItem(metaQuestID, item, objectiveID, itemName) then
                   catch_obj = true
                   local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
                   local sellcount = tonumber(meta["sellcount"]) > 0
