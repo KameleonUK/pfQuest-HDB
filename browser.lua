@@ -794,6 +794,56 @@ local function CreateBrowseWindow(fname, name, parent, anchor, x, y)
   parent.tabs[fname].list:SetWidth(600)
 end
 
+-- Draw favorites on login. This needs its own frame: pfBrowser starts hidden,
+-- and hidden frames receive no OnUpdate, so its queue would never be drained.
+local favloader = CreateFrame("Frame", "pfQuestFavoriteLoader", UIParent)
+favloader:Hide()
+favloader:RegisterEvent("PLAYER_ENTERING_WORLD")
+favloader:SetScript("OnEvent", function()
+  -- only once per login/reload, not after every loading screen
+  this:UnregisterEvent("PLAYER_ENTERING_WORLD")
+  if pfQuest_config.favonlogin ~= "1" then return end
+
+  this.queue = {}
+  for _, ftype in ipairs({ "units", "objects", "items", "quests" }) do
+    for id in pairs(pfBrowser_fav[ftype] or {}) do
+      table.insert(this.queue, { ftype, id })
+    end
+  end
+  if getn(this.queue) > 0 then this:Show() end
+end)
+
+-- drain one favorite search per tick to spread login cost across frames
+favloader:SetScript("OnUpdate", function()
+  this.elapsed = (this.elapsed or 0) + arg1
+  if this.elapsed < 0.1 then return end
+  this.elapsed = 0
+
+  local entry = table.remove(this.queue, 1)
+  if getn(this.queue) == 0 then this:Hide() end
+  if not entry then return end
+
+  local ftype, id = entry[1], entry[2]
+  if ftype == "units" then
+    if not pfDatabase:SearchEntityIDHDB("U", id) then
+      pfDatabase:SearchMobID(id)
+    end
+  elseif ftype == "objects" then
+    if not pfDatabase:SearchEntityIDHDB("O", id) then
+      pfDatabase:SearchObjectID(id)
+    end
+  elseif ftype == "items" then
+    if not pfDatabase:SearchItemIDHDB(id) then
+      pfDatabase:SearchItemID(id)
+    end
+  elseif ftype == "quests" then
+    if not pfDatabase:SearchQuestPreviewHDB(id) then
+      pfDatabase:SearchQuestID(id)
+    end
+  end
+  pfMap.queue_update = GetTime()
+end)
+
 -- browser window
 pfBrowser = CreateFrame("Frame", "pfQuestBrowser", UIParent)
 pfBrowser:Hide()
@@ -803,27 +853,6 @@ pfBrowser:SetPoint("CENTER", 0, 0)
 pfBrowser:SetFrameStrata("FULLSCREEN_DIALOG")
 pfBrowser:SetMovable(true)
 pfBrowser:EnableMouse(true)
-pfBrowser:RegisterEvent("PLAYER_ENTERING_WORLD")
-pfBrowser:SetScript("OnEvent", function()
-  -- queue favorites for incremental processing rather than running all
-  -- Search*ID calls synchronously in one PLAYER_ENTERING_WORLD frame.
-  -- each entry is drained one per OnUpdate tick (see OnUpdate below).
-  if pfQuest_config.favonlogin == "1" then
-    pfBrowser.favqueue = {}
-    for id, name in pairs(pfBrowser_fav.units) do
-      table.insert(pfBrowser.favqueue, { "units", id })
-    end
-    for id, name in pairs(pfBrowser_fav.objects) do
-      table.insert(pfBrowser.favqueue, { "objects", id })
-    end
-    for id, name in pairs(pfBrowser_fav.items) do
-      table.insert(pfBrowser.favqueue, { "items", id })
-    end
-    for id, name in pairs(pfBrowser_fav.quests) do
-      table.insert(pfBrowser.favqueue, { "quests", id })
-    end
-  end
-end)
 pfBrowser:SetScript("OnMouseDown", function()
   this:StartMoving()
 end)
@@ -1055,33 +1084,6 @@ pfBrowser:SetScript("OnUpdate", function()
     return
   end
   this.elapsed = 0
-
-  -- drain one favorite search per tick to spread login cost across frames
-  if pfBrowser.favqueue and table.getn(pfBrowser.favqueue) > 0 then
-    local entry = table.remove(pfBrowser.favqueue, 1)
-    local ftype, id = entry[1], entry[2]
-    if ftype == "units" then
-      if not pfDatabase:SearchEntityIDHDB("U", id) then
-        pfDatabase:SearchMobID(id)
-      end
-    end
-    if ftype == "objects" then
-      if not pfDatabase:SearchEntityIDHDB("O", id) then
-        pfDatabase:SearchObjectID(id)
-      end
-    end
-    if ftype == "items" then
-      if not pfDatabase:SearchItemIDHDB(id) then
-        pfDatabase:SearchItemID(id)
-      end
-    end
-    if ftype == "quests" then
-      if not pfDatabase:SearchQuestPreviewHDB(id) then
-        pfDatabase:SearchQuestID(id)
-      end
-    end
-    pfMap.queue_update = GetTime()
-  end
 
   -- run pending search once debounce interval has elapsed
   if searchPending then
