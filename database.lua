@@ -1042,14 +1042,8 @@ function pfDatabase:GetPlayerSkill(skill)
     return false
   end
 
-  for i = 0, GetNumSkillLines() do
-    local skillName, _, _, skillRank = GetSkillLineInfo(i)
-    if skillName == professions[skill] then
-      return skillRank
-    end
-  end
-
-  return false
+  -- professions is keyed by the client's own skill line IDs
+  return C_SpellBook.GetSkillLineRank(skill) or false
 end
 
 -- GetBitByRace
@@ -2153,35 +2147,12 @@ function pfDatabase:QuestFilter(id, plevel, pclass, prace)
   return true
 end
 
--- SearchQuests skill cache: built once per SearchQuests call, used by QuestFilter
--- via pfDatabase:GetPlayerSkillCached(). Avoids scanning all skill lines per quest.
-pfDatabase.skillcache = {}
-function pfDatabase:BuildSkillCache()
-  for k in pairs(self.skillcache) do
-    self.skillcache[k] = nil
-  end
-  for i = 0, GetNumSkillLines() do
-    local skillName, _, _, skillRank = GetSkillLineInfo(i)
-    if skillName then
-      self.skillcache[skillName] = skillRank
-    end
-  end
-end
-
-function pfDatabase:GetPlayerSkillCached(skill)
-  if not professions[skill] then
-    return false
-  end
-  local rank = self.skillcache[professions[skill]]
-  return rank or false
-end
-
 -- Profession requirements shared by Lua and HearthDB quest availability.
 function pfDatabase:MeetsQuestProfession(id, skill)
   local requirement = pfDB.questProfessionRequirements and pfDB.questProfessionRequirements[tonumber(id)]
   local requiredSkill = requirement and requirement[1] or tonumber(skill)
   if not requiredSkill then return true end
-  local rank = self:GetPlayerSkillCached(requiredSkill)
+  local rank = self:GetPlayerSkill(requiredSkill)
   return rank and rank >= (requirement and requirement[2] or 1) or false
 end
 
@@ -2217,8 +2188,6 @@ function pfDatabase:SearchQuests(meta, maps)
   local _, class = UnitClass("player")
   local pclass = pfDatabase:GetBitByClass(class)
 
-  -- build skill cache once for this scan (used by QuestFilter / GetPlayerSkillCached)
-  pfDatabase:BuildSkillCache()
 
   local t_filter, t_nodes, t_start = 0, 0, GetTime()
 

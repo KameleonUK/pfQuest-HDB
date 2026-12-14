@@ -621,12 +621,16 @@ local function AddConfigTooltip(frame, data)
   end
 end
 
+-- Extensions can act on their own checkboxes: onToggle[config] = function
+pfQuestConfig.onToggle = {}
+
 local function HandleConfigToggle(input)
   local previous = pfQuest_config[input.config]
   local checked = pfQuest_config[input.config] ~= "1"
   pfQuest_config[input.config] = checked and "1" or "0"
   input.lastVisualValue = pfQuest_config[input.config]
   SetCheckboxVisual(input, checked)
+  if pfQuestConfig.onToggle[input.config] then pfQuestConfig.onToggle[input.config]() end
 
   if reloadSettings[input.config] then
     -- A late config-panel rebuild must never erase the value that was active

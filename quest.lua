@@ -235,8 +235,7 @@ pfQuest:SetScript("OnEvent", function()
     if questid then
       -- ClassicAPI emits QUEST_TURNED_IN before QUEST_REMOVED for a hand-in.
       -- An ID removed without that server-authoritative completion event is
-      -- an abandon. This is more reliable on Turtle than the legacy global
-      -- AbandonQuest hook and arrives before our deferred quest-log scan.
+      -- an abandon. The event arrives before our deferred quest-log scan.
       if not pfQuest.turnedInQuestIDs[questid] then
         pfQuest.abandonID = questid
         local active = pfQuest.questlog and pfQuest.questlog[questid]
@@ -371,7 +370,7 @@ pfQuest:SetScript("OnUpdate", function()
       -- rendered pins. Confirm the quest is truly in the log before adding a
       -- same-zone fallback for item/object objectives.
       if tonumber(pfQuest_config["trackingmethod"]) == 5 then
-        local currentMap = pfMap:GetMapID(GetCurrentMapContinent(), GetCurrentMapZone())
+        local currentMap = pfMap:GetPlayerMapID()
         local hasCurrentMap = usedHDB and pfDatabase:QuestHDBHasMapPin(retry.questid, retry.qlogid, currentMap)
           or (retryMaps and retryMaps[currentMap])
         if currentMap and hasCurrentMap then
@@ -1417,47 +1416,21 @@ function pfQuest:AddWorldMapIntegration()
 end
 
 -- [[ Hook UI Functions ]] --
--- Set certain events on quest watch
-local pfHookRemoveQuestWatch = RemoveQuestWatch
-RemoveQuestWatch = function(questIndex)
-  local ret = pfHookRemoveQuestWatch(questIndex)
-
-  if questIndex then
-    local title, _, _, header, _, complete = compat.GetQuestLogTitle(questIndex)
-    pfMap:DeleteNode("PFQUEST", title)
-  end
-
-  pfQuest.updateQuestLog = true
-  pfQuest.updateQuestGivers = true
-
-  return ret
-end
-
 -- Set certain events on quest unwatch
-local pfHookAddQuestWatch = AddQuestWatch
-AddQuestWatch = function(questIndex)
-  local ret = pfHookAddQuestWatch(questIndex)
+hooksecurefunc("RemoveQuestWatch", function(questIndex)
+  if questIndex then
+    pfMap:DeleteNode("PFQUEST", (compat.GetQuestLogTitle(questIndex)))
+  end
+
   pfQuest.updateQuestLog = true
   pfQuest.updateQuestGivers = true
-  return ret
-end
+end)
 
--- Save the abandoned questname to remove from history
-local HookAbandonQuest = AbandonQuest
-AbandonQuest = function()
-  pfQuest.abandon = GetAbandonQuestName()
-  pfQuest.abandonID = nil
-  local selected = compat.GetQuestLogSelection()
-  for questID, state in pairs(pfQuest.questlog or {}) do
-    if type(questID) == "number" and state and state.qlogid == selected then
-      pfQuest.abandonID = questID
-      break
-    end
-  end
-  pfQuest:TraceAbandon("HOOK AbandonQuest id=" .. tostring(pfQuest.abandonID)
-    .. " title=" .. tostring(pfQuest.abandon))
-  HookAbandonQuest()
-end
+-- Set certain events on quest watch
+hooksecurefunc("AddQuestWatch", function()
+  pfQuest.updateQuestLog = true
+  pfQuest.updateQuestGivers = true
+end)
 
 local function UpdateQuestLevel(button, id)
   local title, level, tag, header = compat.GetQuestLogTitle(id)
@@ -1472,10 +1445,7 @@ local function UpdateQuestLevel(button, id)
 end
 
 -- Update quest id button
-local pfHookQuestLog_Update = QuestLog_Update
-QuestLog_Update = function()
-  pfHookQuestLog_Update()
-
+hooksecurefunc("QuestLog_Update", function()
   if pfQuest_config["questloglevel"] == "1" then
     if client >= 30300 then
       for i, button in pairs(QuestLogScrollFrame.buttons) do
@@ -1538,7 +1508,7 @@ QuestLog_Update = function()
       if pfQuest.buttonHide then pfQuest.buttonHide:Disable() end
     end
   end
-end
+end)
 
 -- attach the new function to the scroll frame
 if QuestLogScrollFrame then

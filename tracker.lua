@@ -220,7 +220,7 @@ local function UpdateQuestDistances()
   if tracker.mode ~= "QUEST_TRACKING" or GetQuestSortMode() ~= "distance" then return end
 
   local changed, nearestByTitle, nearestByID = nil, {}, {}
-  local xplayer, yplayer = GetPlayerMapPosition("player")
+  local xplayer, yplayer = pfMap:GetPlayerPosition()
   if xplayer ~= 0 or yplayer ~= 0 then
     for _, point in ipairs(tracker.questPoints or {}) do
       local x, y = (xplayer * 100 - point.x) * 1.5, yplayer * 100 - point.y

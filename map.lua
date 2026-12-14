@@ -37,19 +37,12 @@ compatnamefake:SetScript("OnEvent", function()
   end
 end)
 
--- checking for control key is very time expensive in 1.12
--- this loop puts it into one place and only updates it every .2 seconds
--- it also only updates the key if the mouse is over a relevant frame
+-- Remembers whether a control key is held. The event also reports a key that was
+-- released while the game was in the background, unlike IsControlKeyDown.
 local controlkey = CreateFrame("Frame", "pfQuestControlKey", UIParent)
-controlkey:SetScript("OnUpdate", function()
-  if (this.throttle or 0.2) > GetTime() then
-    return
-  else
-    this.throttle = GetTime() + 0.2
-  end
-  if WorldMapFrame:IsShown() and MouseIsOver(WorldMapFrame) or MouseIsOver(pfMap.drawlayer) then
-    controlkey.pressed = IsControlKeyDown()
-  end
+controlkey:RegisterEvent("MODIFIER_STATE_CHANGED")
+controlkey:SetScript("OnEvent", function()
+  controlkey.pressed = IsLeftControlKeyDown() or IsRightControlKeyDown()
 end)
 
 local validmaps = setmetatable({}, { __mode = "kv" })
@@ -280,7 +273,7 @@ pfMap.tooltip:SetScript("OnShow", function()
   end
 
   local name = getglobal("GameTooltipTextLeft1") and getglobal("GameTooltipTextLeft1"):GetText() or "__NONE__"
-  local zone = pfMap:GetMapID(GetCurrentMapContinent(), GetCurrentMapZone())
+  local zone = pfMap:GetPlayerMapID()
 
   -- remove all colors from received tooltip text
   name = string.gsub(name, "|c%x%x%x%x%x%x%x%x", "")
@@ -1625,18 +1618,27 @@ end
 -- same visibility rule there without changing the map the player is viewing.
 -- Persist discoveries made during ordinary map browsing. We never switch maps
 -- ourselves: each zone enters this cache only after the player has opened it.
-pfQuest_config.exploredareas = pfQuest_config.exploredareas or {}
-pfMap.exploredAreas = pfQuest_config.exploredareas
--- Older builds could save an empty table when vanilla had not populated map
--- overlays yet. That means "unknown", never "nothing explored"; remove such
--- stale records once so they cannot keep hiding an entire zone after upgrade.
-for mapID, bounds in pairs(pfMap.exploredAreas) do
-  if type(bounds) ~= "table" or not next(bounds) then
-    pfMap.exploredAreas[mapID] = nil
+-- The saved settings replace pfQuest_config after this file has run, so attach
+-- these tables again then.
+local function AttachSavedExploration()
+  pfQuest_config.exploredareas = pfQuest_config.exploredareas or {}
+  pfMap.exploredAreas = pfQuest_config.exploredareas
+  -- Older builds could save an empty table when vanilla had not populated map
+  -- overlays yet. That means "unknown", never "nothing explored"; remove such
+  -- stale records once so they cannot keep hiding an entire zone after upgrade.
+  for mapID, bounds in pairs(pfMap.exploredAreas) do
+    if type(bounds) ~= "table" or not next(bounds) then
+      pfMap.exploredAreas[mapID] = nil
+    end
   end
+  pfQuest_config.visitedmaps = pfQuest_config.visitedmaps or {}
+  pfMap.visitedMaps = pfQuest_config.visitedmaps
+  -- the current map may have been noted before the saved table arrived
+  pfMap:MarkMapVisited(pfMap.playerMapID)
 end
-pfQuest_config.visitedmaps = pfQuest_config.visitedmaps or {}
-pfMap.visitedMaps = pfQuest_config.visitedmaps
+local savedExploration = CreateFrame("Frame")
+savedExploration:RegisterEvent("VARIABLES_LOADED")
+savedExploration:SetScript("OnEvent", AttachSavedExploration)
 pfMap.IsExploredPosition = IsExploredPosition
 
 -- Capital maps do not have meaningful regional fog for quest filtering. Some
@@ -1674,18 +1676,79 @@ function pfMap:IsVisitedCityPosition(mapID, x, y)
   return false
 end
 
+-- Extensions may name an outdoor map for a custom map whose rectangle leaves out
+-- part of its own zone: playerPositionFallbackMaps[map] = outdoor map.
+pfMap.playerPositionFallbackMaps = pfMap.playerPositionFallbackMaps or {}
+
+-- The map the player is in, whichever map the World Map shows.
 function pfMap:GetPlayerMapID()
-  -- SetMapToCurrentZone resolves capitals (for example Orgrimmar) correctly,
-  -- while GetRealZoneText can report their surrounding outdoor zone (Durotar).
-  -- Prefer the ID captured on the player's actual zone-change event so Current
-  -- Zone Only follows the same map the client uses for the character.
-  if pfMap.playerMapID then
-    return pfMap.playerMapID
+  return self.playerMapID or C_Map.GetBestMapForUnit("player")
+end
+
+-- The player's position (0 to 1) on any zone map, or nil outside of it.
+local positionBuffer
+function pfMap:GetPositionOnMap(map)
+  local position = map and C_Map.GetPlayerMapPosition(map, "player", positionBuffer)
+  if not position then return nil end
+  positionBuffer = position
+  return position.x, position.y
+end
+
+-- The player's position (0 to 1) on the map from GetPlayerMapID, whichever map the
+-- World Map shows. Returns 0, 0 where there is none, like GetPlayerMapPosition.
+function pfMap:GetPlayerPosition()
+  local x, y = self:GetPositionOnMap(self:GetPlayerMapID())
+  if x then return x, y end
+
+  -- Some dungeons share their ID with the map of their entrance, so the lookup by
+  -- ID can miss. The client still knows the position on the map it displays.
+  if self.nativePosition then
+    if not WorldMapFrame:IsShown() then
+      self.nativeX, self.nativeY = GetPlayerMapPosition("player")
+    end
+    return self.nativeX or 0, self.nativeY or 0
+  end
+  return 0, 0
+end
+
+-- Follows the player from map to map. Never moves the World Map.
+function pfMap:UpdatePlayerMap()
+  local best = C_Map.GetBestMapForUnit("player")
+  if not best then return end
+
+  local map, positioned = best, self:GetPositionOnMap(best)
+  if not positioned then
+    local fallback = self.playerPositionFallbackMaps[best]
+    if fallback and self:GetPositionOnMap(fallback) then
+      map, positioned = fallback, true
+    end
   end
 
-  -- Fallback for the short period before the first zone-change event fires.
-  return GetRealZoneText and pfMap:GetMapIDByName(GetRealZoneText()) or nil
+  local changed = self.playerMapID ~= map
+  if positioned then
+    self.nativePosition = nil
+  elseif not WorldMapFrame:IsShown() then
+    self.nativePosition = self:GetMapID() == map
+  elseif changed then
+    self.nativePosition = nil
+  end
+  if not changed then return end
+
+  self.playerMapID = map
+  self.nativeX, self.nativeY = nil, nil
+  self:MarkMapVisited(best)
+  self:MarkMapVisited(map)
+  -- Never combine the previous map's route with a position on this one.
+  if pfQuest.route then
+    pfQuest.route:Reset()
+    pfQuest.route.rawObjectiveCandidates = nil
+  end
+  self.lastRouteMap = nil
+  self.initialHDBRouteJob = nil
+  self.queue_update = GetTime()
 end
+
+AttachSavedExploration()
 
 local hdbZoneContinents = {
     [1] = 2, [3] = 2, [4] = 2, [8] = 2, [10] = 2, [11] = 2, [12] = 2, [28] = 2,
@@ -1764,14 +1827,6 @@ function pfMap:UpdateNodes(initialRoute)
   -- that zone briefly. Hidden route/tracker work always belongs to the player.
   if not worldMapShown and playerMap then map = playerMap end
   local updateRoute = not playerMap or map == playerMap
-  -- GetPlayerMapPosition() resolves relative to whichever zone the World Map
-  -- is currently displaying, not the player's real zone. Browsing elsewhere
-  -- therefore makes it return 0,0, which route.lua's own OnUpdate scripts
-  -- would otherwise read as "position unresolvable" and hide the arrow /
-  -- clear the drawn path -- even though the player isn't actually lost, they
-  -- just aren't looking at their own zone. Expose that distinction so those
-  -- scripts can tell "browsing away" apart from a genuine invalid position.
-  pfMap.browsingOtherZone = worldMapShown and not updateRoute or nil
   if pfQuest.route and pfQuest.route.SetWorldMapRouteVisible then
     pfQuest.route:SetWorldMapRouteVisible(not worldMapShown or updateRoute)
   end
@@ -1885,8 +1940,8 @@ function pfMap:UpdateNodes(initialRoute)
       route:Reset()
       if not (routeOnly and initialRoute.routeSink) then pfMap.lastRouteMap = map end
     end
-    local playerX, playerY = GetPlayerMapPosition("player")
-    playerX, playerY = (playerX or 0) * 100, (playerY or 0) * 100
+    local playerX, playerY = pfMap:GetPlayerPosition()
+    playerX, playerY = playerX * 100, playerY * 100
     local rawObjectiveCandidates = {}
     for coords, node in pairs(FilterBoundaryAliases(questNodes)) do
       local x, y
@@ -2244,50 +2299,18 @@ function pfMap:UpdateMinimap()
   end
   this.minimapTick = GetTime() + interval
 
-  -- The 1.12 API reports the player in the coordinates of whichever World Map
-  -- view is currently selected. While a continent map is open that is not the
-  -- player's zone, so use the last real-zone position for minimap placement.
-  -- It is refreshed continuously whenever the World Map is closed.
-  local xPlayer, yPlayer
-  if WorldMapFrame:IsShown() then
-    xPlayer, yPlayer = pfMap.minimapPlayerX, pfMap.minimapPlayerY
-    -- The coordinate API is valid when the player is browsing their current
-    -- zone. Keep minimap quest pins moving in that case, but retain the last
-    -- known real-zone position when they browse another zone or continent.
-    local visibleMap = pfMap:GetMapID(GetCurrentMapContinent(), GetCurrentMapZone())
-    if visibleMap and visibleMap == pfMap.minimapMapID then
-      local currentX, currentY = GetPlayerMapPosition("player")
-      if currentX and currentY and not (currentX == 0 and currentY == 0) then
-        xPlayer, yPlayer = currentX, currentY
-        pfMap.minimapPlayerX, pfMap.minimapPlayerY = currentX, currentY
-      end
-    end
-  else
-    xPlayer, yPlayer = GetPlayerMapPosition("player")
-    if xPlayer and yPlayer and not (xPlayer == 0 and yPlayer == 0) then
-      pfMap.minimapPlayerX, pfMap.minimapPlayerY = xPlayer, yPlayer
-      -- The World Map changes the active map context, including on the
-      -- opposite continent. Retain the player's actual map ID with the
-      -- coordinates so minimap nodes continue to use the real zone.
-      pfMap.minimapMapID = pfMap.playerMapID
-        or pfMap:GetMapIDByName(GetRealZoneText())
-    end
-  end
+  local xPlayer, yPlayer = pfMap:GetPlayerPosition()
 
-  -- hide nodes and skip further processing in dungeons or before a usable
-  -- real-zone position has been captured.
+  -- hide nodes and skip further processing in places without a map position
   if xPlayer == 0 and yPlayer == 0 then
     for pins, pin in pairs(pfMap.mpins) do
       pin:Hide()
     end
     return
   end
-  if not xPlayer or not yPlayer then return end
 
   xPlayer, yPlayer = xPlayer * 100, yPlayer * 100
-  -- Keep the map ID paired with the coordinates captured above. Zone names
-  -- can resolve to an outdoor parent while Turtle uses a separate tunnel map.
-  local mapID = pfMap.minimapMapID or pfMap:GetPlayerMapID()
+  local mapID = pfMap:GetPlayerMapID()
   if this.minimapRenderedMapID ~= mapID then
     this.xPlayer, this.minimapAnchorAt = nil, nil
     this.minimapAnchorX, this.minimapAnchorY = nil, nil
@@ -2473,82 +2496,27 @@ function pfMap:UpdateMinimap()
   end
 end
 
-local zone
-local function CapturePlayerMapID(force)
-  -- SetMapToCurrentZone gives city maps their own ID. Keep this independent of
-  -- the map currently selected by the player in the World Map window.
-  if WorldMapFrame:IsShown() then
-    -- Do not change a map the player is browsing, but real-zone text remains
-    -- safe to read and lets us retain capital visits made with the map open.
-    if GetRealZoneText then
-      pfMap:MarkMapVisited(pfMap:GetMapIDByName(GetRealZoneText()))
-    end
-    return
-  end
-
-  -- MINIMAP_ZONE_CHANGED also fires while moving between named subareas in a
-  -- city. If the real map has not changed, calling SetMapToCurrentZone again
-  -- creates a WORLD_MAP_UPDATE burst and rebuilds the map for no benefit.
-  -- Keep the existing map ID in that common movement path.
-  local realMapID = GetRealZoneText and pfMap:GetMapIDByName(GetRealZoneText())
-  if not force and realMapID and pfMap.playerMapID == realMapID then
-    pfMap:MarkMapVisited(realMapID)
-    return
-  end
-
-  SetMapToCurrentZone()
-  pfMap.playerMapID = pfMap:GetMapID(GetCurrentMapContinent(), GetCurrentMapZone())
-    or (GetRealZoneText and pfMap:GetMapIDByName(GetRealZoneText()))
-  pfMap:MarkMapVisited(pfMap.playerMapID)
-  -- Some clients draw a capital as its surrounding zone map, but still report
-  -- the capital's real zone text. Preserve that city visit as well.
-  if GetRealZoneText then
-    pfMap:MarkMapVisited(pfMap:GetMapIDByName(GetRealZoneText()))
-  end
-end
-
 pfMap:RegisterEvent("PLAYER_ENTERING_WORLD")
 pfMap:RegisterEvent("PLAYER_LOGIN")
 pfMap:RegisterEvent("ZONE_CHANGED")
 pfMap:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-pfMap:RegisterEvent("MINIMAP_ZONE_CHANGED")
+pfMap:RegisterEvent("MAP_EXPLORATION_UPDATED")
 pfMap:RegisterEvent("WORLD_MAP_UPDATE")
 pfMap:RegisterEvent("MINIMAP_UPDATE_ZOOM")
 pfMap:SetScript("OnEvent", function()
-  if event == "WORLD_MAP_UPDATE" and pfMap.positionContextSwitching then return end
   -- The scale changed (zoom, or indoor/outdoor view): place pins afresh.
   if event == "MINIMAP_UPDATE_ZOOM" then
     pfMap.minimapTick, pfMap.minimapAnchorAt, pfMap.xPlayer = nil, nil, nil
     pfMap.minimapAnchorX, pfMap.minimapAnchorY = nil, nil
     return
   end
-  -- Darnassus and other dense cities can emit MINIMAP_ZONE_CHANGED repeatedly
-  -- while the player moves. Once the real map is known, do not even query map
-  -- state for those cosmetic subarea notifications.
-  if event == "MINIMAP_ZONE_CHANGED" and pfMap.playerMapID then
+  pfMap:UpdatePlayerMap()
+
+  -- The player explored a new area: show the pins there.
+  if event == "MAP_EXPLORATION_UPDATED" then
+    pfMap:CacheCurrentExploration(pfMap:GetPlayerMapID())
+    if pfQuest_config["hideunexplored"] == "1" then pfMap.queue_update = GetTime() end
     return
-  end
-
-  -- save current zone
-  zone = GetCurrentMapZone()
-
-  -- set map to current zone when possible
-  if event == "PLAYER_ENTERING_WORLD" then
-    -- PLAYER_LOGIN can run before the client has usable map coordinates.
-    -- Re-establish the map after entering the world, including cold logins.
-    CapturePlayerMapID(true)
-    pfMap.playerMapRecoveryAt = GetTime() + 0.5
-    pfMap.playerMapRecoveryTries = 0
-  elseif event == "PLAYER_LOGIN" or event == "ZONE_CHANGED" or event == "ZONE_CHANGED_NEW_AREA" then
-    pfMap.positionBoundaryFallback, pfMap.positionBoundaryCheckAt = nil, nil
-    -- Read the map immediately after SetMapToCurrentZone. This preserves a
-    -- capital's own map ID rather than replacing it with its parent zone.
-    CapturePlayerMapID()
-  elseif event == "MINIMAP_ZONE_CHANGED" and not pfMap.playerMapID then
-    -- This event can fire repeatedly while walking through named subareas.
-    -- It is only useful before the initial player map has been established;
-    -- real zone transitions emit the zone-change events above.
-    CapturePlayerMapID()
   end
 
   -- update nodes on world map changes.
@@ -2802,78 +2770,13 @@ function pfMap:TryInitialHDBRoute()
   return true
 end
 
--- Extensions may supply an outdoor map for a custom map whose rectangle
--- excludes part of its named zone. Use only coordinates returned by the client.
-function pfMap:ResolvePlayerPositionBoundary()
-  if WorldMapFrame:IsShown() or IsInInstance() then return end
-  local now = GetTime()
-  if now < (self.positionBoundaryCheckAt or 0) then return end
-  self.positionBoundaryCheckAt = now + 1
-  local state = self.positionBoundaryFallback
-  local preferred = state and state.preferred or self.playerMapID
-  local fallback = self.playerPositionFallbackMaps and self.playerPositionFallbackMaps[preferred]
-  if not fallback then self.positionBoundaryFallback = nil return end
-  local x, y = GetPlayerMapPosition("player")
-  local valid = x and y and (x ~= 0 or y ~= 0)
-  local selected = self:GetMapID(GetCurrentMapContinent(), GetCurrentMapZone())
-  if not state and valid then return end
-  -- A stationary player cannot cross the boundary. Avoid repeated map events.
-  if state and selected == fallback and valid and x == state.x and y == state.y then return end
-  self.positionContextSwitching = true
-  if state then self:SetMapByID(preferred) end
-  local px, py = GetPlayerMapPosition("player")
-  local map = preferred
-  if not px or not py or (px == 0 and py == 0) then
-    self:SetMapByID(fallback)
-    px, py = GetPlayerMapPosition("player")
-    map = fallback
-  end
-  local resolved = self:GetMapID(GetCurrentMapContinent(), GetCurrentMapZone())
-  if resolved ~= map or not px or not py or (px == 0 and py == 0) then
-    -- Neither map can locate the player: restore the original context.
-    if selected then self:SetMapByID(selected) end
-    self.positionContextSwitching = nil
-    return
-  end
-  self.positionContextSwitching = nil
-  if map == fallback then
-    self.positionBoundaryFallback = {preferred = preferred, x = px, y = py}
-  else self.positionBoundaryFallback = nil end
-  local changed = self.playerMapID ~= map
-  self.playerMapID = map
-  self.minimapMapID, self.minimapPlayerX, self.minimapPlayerY = map, px, py
-  self.playerMapRecoveryAt = nil
-  self:MarkMapVisited(map)
-  if changed then
-    -- Never combine tunnel route coordinates with an outdoor player position.
-    if pfQuest.route then pfQuest.route:Clear() end
-    self.lastRouteMap = nil
-    self.initialHDBRouteJob = nil
-    self.queue_update = now
-  end
-end
-
--- Retry only the initial unresolved map context, never a map being browsed.
--- Bounded retries avoid a WORLD_MAP_UPDATE loop at genuine map boundaries.
-function pfMap:RecoverInitialPlayerPosition()
-  if not self.playerMapRecoveryAt or GetTime() < self.playerMapRecoveryAt then return end
-  if WorldMapFrame:IsShown() then return end
-  if IsInInstance() then self.playerMapRecoveryAt = nil return end
-  local x, y = GetPlayerMapPosition("player")
-  if x and y and (x ~= 0 or y ~= 0) then
-    self.playerMapRecoveryAt = nil
-    return
-  end
-  self.playerMapRecoveryTries = (self.playerMapRecoveryTries or 0) + 1
-  -- Advance the guard before calling the map API, which emits map events.
-  self.playerMapRecoveryAt = self.playerMapRecoveryTries < 3 and (GetTime() + 1) or nil
-  CapturePlayerMapID(true)
-end
-
 local nodeUpdateDriver = CreateFrame("Frame", "pfQuestMapNodeUpdateDriver", UIParent)
 nodeUpdateDriver:SetScript("OnUpdate", function()
-  pfMap:ResolvePlayerPositionBoundary()
-  pfMap:RecoverInitialPlayerPosition()
+  -- Crossing the edge of a map inside one zone fires no event.
+  if (this.playerMapAt or 0) <= GetTime() then
+    this.playerMapAt = GetTime() + 0.25
+    pfMap:UpdatePlayerMap()
+  end
   -- Keep preparation bounded to six pins per rendered frame, rather than
   -- six per50ms: dense zones otherwise need several seconds to get ready.
   if not WorldMapFrame:IsShown() then
@@ -2978,13 +2881,9 @@ pfMap:SetScript("OnUpdate", function()
     end
     resetmap = true
   elseif resetmap == true then
-    SetMapToCurrentZone()
-    -- Do not call GetPlayerMapID here: it intentionally returns the cached
-    -- value first, which would preserve the map the player was browsing.
-    -- Read the client map context we just restored instead.
-    pfMap.playerMapID = pfMap:GetMapID(GetCurrentMapContinent(), GetCurrentMapZone())
-      or (GetRealZoneText and pfMap:GetMapIDByName(GetRealZoneText()))
-    pfMap:MarkMapVisited(pfMap.playerMapID)
+    -- ClassicAPI returns a closed map to the player's zone by itself.
+    if pfMap:GetMapID() ~= pfMap:GetPlayerMapID() then SetMapToCurrentZone() end
+    if pfMap.lastUpdateZone ~= pfMap:GetPlayerMapID() then pfMap.queue_update = GetTime() end
     resetmap = nil
   end
 
@@ -2992,7 +2891,7 @@ pfMap:SetScript("OnUpdate", function()
   pfMap:UpdateMinimap()
 
   -- update hidecluster detection
-  if controlkey.pressed then
+  if controlkey.pressed and WorldMapFrame:IsShown() then
     hidecluster = MouseIsOver(WorldMapFrame)
   else
     hidecluster = nil

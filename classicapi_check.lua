@@ -8,6 +8,12 @@ local REQUIRED = {
   "GetQuestLogLeaderBoardID",
   "C_Item.GetItemCount",
   "C_Minimap.GetViewRadius",
+  "C_Map.GetBestMapForUnit",
+  "C_Map.GetPlayerMapPosition",
+  "C_SpellBook.GetSkillLineRank",
+  "IsLeftControlKeyDown",
+  "IsRightControlKeyDown",
+  "hooksecurefunc",
 }
 
 local function resolve(path)

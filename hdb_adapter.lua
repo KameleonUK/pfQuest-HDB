@@ -1510,7 +1510,6 @@ function pfDatabase:SearchQuestGiversHDB(meta)
   }
   local accepted = pfQuestHearthDB:GetQuestStartPinsAsync(options, function(pins, err)
     if request ~= hdbQuestGiverRequest or err or not pins then return end
-    pfDatabase:BuildSkillCache()
     StopStarterJob()
     local level = UnitLevel("player")
     starterJob = {
@@ -1608,7 +1607,6 @@ function pfDatabase:RefreshCompletedQuestGiversHDB(id, meta)
   }
   local accepted = pfQuestHearthDB:GetQuestStartPinsAsync(options, function(pins, err)
     if err or not pins then return end
-    pfDatabase:BuildSkillCache()
     local visible = CollapseHDBItemStartPins(pfDatabase:FilterHDBAvailableStartPins(pins))
     local byQuest = {}
     for index = 1, table.getn(visible) do
@@ -1675,7 +1673,6 @@ function pfDatabase:RestoreAbandonedQuestGiverHDB(id, meta)
           .. " err=" .. tostring(err))
       end
       if err or not pins then return end
-      pfDatabase:BuildSkillCache()
       local visible = CollapseHDBItemStartPins(pfDatabase:FilterHDBAvailableStartPins(pins))
       hdbQuestGiverPins[id] = visible
       local plevel = UnitLevel("player")

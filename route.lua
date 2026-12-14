@@ -81,11 +81,11 @@ local function DrawLine(path, x, y, nx, ny, hl, minimap)
   local xplayer, yplayer, xdraw, ydraw
   if minimap then
     -- player coords
-    xplayer, yplayer = GetPlayerMapPosition("player")
+    xplayer, yplayer = pfMap:GetPlayerPosition()
     xplayer, yplayer = xplayer * 100, yplayer * 100
 
     -- query minimap zoom/size data
-    local mapID = pfMap:GetMapIDByName(GetRealZoneText())
+    local mapID = pfMap:GetPlayerMapID()
     local mapZoom = C_Minimap.GetViewRadius() * 2
     local mapWidth = pfMap.minimap_sizes[mapID] and pfMap.minimap_sizes[mapID][1] or 0
     local mapHeight = pfMap.minimap_sizes[mapID] and pfMap.minimap_sizes[mapID][2] or 0
@@ -222,7 +222,7 @@ end
 -- while the player moves, but consumers such as the tracker can request an
 -- immediate, consistent snapshot when changing sort modes.
 pfQuest.route.UpdateDistances = function(self)
-  local xplayer, yplayer = GetPlayerMapPosition("player")
+  local xplayer, yplayer = pfMap:GetPlayerPosition()
   if xplayer == 0 and yplayer == 0 then return nil end
 
   for id, data in ipairs(self.coords) do
@@ -305,7 +305,7 @@ local function sortfunc(a, b)
   return tostring(an) < tostring(bn)
 end
 pfQuest.route:SetScript("OnUpdate", function()
-  local xplayer, yplayer = GetPlayerMapPosition("player")
+  local xplayer, yplayer = pfMap:GetPlayerPosition()
   local wrongmap = xplayer == 0 and yplayer == 0 and true or nil
   local curpos = xplayer + yplayer
 
@@ -595,18 +595,7 @@ pfQuest.route.arrow:SetScript("OnUpdate", function()
   end
   this.tick = GetTime() + 0.05
 
-  -- GetPlayerMapPosition() resolves relative to whichever zone the World
-  -- Map is currently displaying, not the player's real zone, so browsing a
-  -- different zone makes it return 0,0 -- the same signal as a genuinely
-  -- unresolvable position. That is not the player being lost; skip the
-  -- position-dependent work below without touching visibility or the
-  -- invalid-debounce, so the arrow simply keeps pointing at its last known
-  -- direction until browsing ends.
-  if pfMap and pfMap.browsingOtherZone then
-    return
-  end
-
-  xplayer, yplayer = GetPlayerMapPosition("player")
+  xplayer, yplayer = pfMap:GetPlayerPosition()
   wrongmap = xplayer == 0 and yplayer == 0 and true or nil
   target = not this.parent.targetMissing and this.parent.coords and this.parent.coords[1]
     and this.parent.coords[1][4] and this.parent.coords[1] or nil
