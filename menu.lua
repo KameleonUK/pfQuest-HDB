@@ -29,7 +29,11 @@ do -- minimap icon
   end)
 
   pfQuestIcon:SetScript("OnClick", function()
-    if pfQuestMenu:IsShown() then
+    if arg1 == "RightButton" then
+      pfQuestMenu:Hide()
+      GameTooltip:Hide()
+      pfQuestConfig:Open()
+    elseif pfQuestMenu:IsShown() then
       pfQuestMenu:Hide()
     else
       pfQuestMenu:Show()
@@ -37,9 +41,10 @@ do -- minimap icon
   end)
 
   pfQuestIcon:SetScript("OnEnter", function()
-    GameTooltip:SetOwner(this, ANCHOR_BOTTOMLEFT)
+    GameTooltip:SetOwner(this, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText("|cff33ffccpf|rQuest", 1, 1, 1, 1)
     GameTooltip:AddDoubleLine(pfQuest_Loc["Left-Click"], pfQuest_Loc["Shortcut Menu"], 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine(pfQuest_Loc["Right-Click"], pfQuest_Loc["Settings"], 1, 1, 1, 1, 1, 1)
     GameTooltip:AddDoubleLine(pfQuest_Loc["Shift-Click"], pfQuest_Loc["Move Button"], 1, 1, 1, 1, 1, 1)
     GameTooltip:Show()
   end)
@@ -63,6 +68,7 @@ do -- minimap icon
   pfQuestIcon.icon:SetTexture(pfQuestConfig.path .. "\\img\\logo")
   pfQuestIcon.icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
   pfQuestIcon.icon:SetPoint("CENTER", 1, 1)
+  if pfQuestIcon.icon.SetMask then pfQuestIcon.icon:SetMask("Textures\\MinimapMask") end
 
   pfQuestIcon.overlay = pfQuestIcon:CreateTexture(nil, "OVERLAY")
   pfQuestIcon.overlay:SetWidth(53)
@@ -241,7 +247,7 @@ do -- tracking menu
       "settings",
       pfQuest_Loc["Settings"],
       function(list, state)
-        ToggleFrame(pfQuestConfig)
+        pfQuestConfig:Open()
       end,
     },
   }

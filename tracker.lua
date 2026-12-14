@@ -535,9 +535,7 @@ do -- button panel
   end)
 
   tracker.btnsettings = CreateButton("settings", "TOPRIGHT", pfQuest_Loc["Open Settings"], function()
-    if pfQuestConfig then
-      pfQuestConfig:Show()
-    end
+    pfQuestConfig:Open()
   end)
 
   tracker.btnclean = CreateButton("clean", "TOPRIGHT", pfQuest_Loc["Clean Database Results"], function()

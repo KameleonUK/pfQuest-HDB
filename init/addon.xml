@@ -4,7 +4,9 @@
   <Include file="..\compat\optional.lua" />
   <Include file="..\overwrites.lua" />
   <Include file="..\locales.lua" />
+  <Script file="..\libs\ClassicAPIOptionsKit\ClassicAPIOptionsKit.lua" />
   <Include file="..\config.lua" />
+  <Include file="..\settings.lua" />
   <Include file="..\changelog.lua" />
   <Include file="..\changelog-data.lua" />
   <Include file="..\slashcmd.lua" />

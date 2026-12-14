@@ -2,6 +2,14 @@ if PFQUEST_CLASSICAPI_MISSING then return end
 -- multi api compat
 local compat = pfQuestCompat
 
+-- Listed by "/db debug". Extensions add their own: { command, description }
+pfQuestConfig.debugCommands = {
+  { "/db debug on", "Show the debug messages (off: hide them)" },
+  { "/db abandontrace", "Last steps of abandoning a quest" },
+  { "/db hdbcache [quest ID]", "Compare a quest's cached markers" },
+  { "/pfqhdb", "State of the database (cacheclear: clear its cache)" },
+}
+
 -- Performance: cache frequently-used globals
 local pairs = pairs
 local concat, insert, getn = table.concat, table.insert, table.getn
@@ -15,15 +23,12 @@ SlashCmdList["PFDB"] = function(input, editbox)
 
   if input == "" or input == nil then
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest (v" .. pfQuestConfig.version .. "):")
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff lock |cffcccccc - " .. pfQuest_Loc["Lock map tracker"])
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff tracker |cffcccccc - " .. pfQuest_Loc["Show map tracker"])
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff journal |cffcccccc - " .. pfQuest_Loc["Show quest journal"])
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff arrow |cffcccccc - " .. pfQuest_Loc["Show quest arrow"])
-    DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff show |cffcccccc - " .. pfQuest_Loc["Show database interface"]
-    )
     DEFAULT_CHAT_FRAME:AddMessage(
       "|cff33ffcc/db|cffffffff config |cffcccccc - " .. pfQuest_Loc["Show configuration interface"]
+    )
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff journal |cffcccccc - " .. pfQuest_Loc["Show quest journal"])
+    DEFAULT_CHAT_FRAME:AddMessage(
+      "|cff33ffcc/db|cffffffff show |cffcccccc - " .. pfQuest_Loc["Show database interface"]
     )
     DEFAULT_CHAT_FRAME:AddMessage(
       "|cff33ffcc/db|cffffffff locale |cffcccccc - " .. pfQuest_Loc["Display addon locales"]
@@ -55,6 +60,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
     )
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff version |cffcccccc - Show loaded pfQuest versions")
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff api |cffcccccc - Show optional API support")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff debug |cffcccccc - Commands for tracking down problems")
     return
   end
 
@@ -134,7 +140,14 @@ SlashCmdList["PFDB"] = function(input, editbox)
 
   -- argument: debug
   if arg1 == "debug" then
-    pfQuest_config.debug = not pfQuest_config.debug
+    if arg2 ~= "on" and arg2 ~= "off" then
+      DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest debug commands:")
+      for _, entry in ipairs(pfQuestConfig.debugCommands) do
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc" .. entry[1] .. " |cffcccccc - " .. entry[2])
+      end
+      return
+    end
+    pfQuest_config.debug = arg2 == "on"
     DEFAULT_CHAT_FRAME:AddMessage(
       "|cff33ffccpf|cffffffffQuest Debug Mode: " .. (pfQuest_config.debug and "|cff33ff33ON" or "|cffff3333OFF")
     )
@@ -418,7 +431,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
 
   -- argument: lock
   if arg1 == "lock" then
-    pfQuest_config.lock = not pfQuest_config.lock
+    pfQuest_config.lock = not pfQuest_config.lock or nil
     DEFAULT_CHAT_FRAME:AddMessage(
       "|cff33ffccpf|cffffffffQuest Tracker: " .. (pfQuest_config.lock and "Locked" or "Unlocked")
     )
@@ -435,20 +448,14 @@ SlashCmdList["PFDB"] = function(input, editbox)
 
   -- argument: arrow
   if arg1 == "arrow" then
-    if pfQuest_config["arrow"] == "1" then
-      pfQuest_config["arrow"] = "0"
-      pfQuest.route.arrow:Hide()
-    else
-      pfQuest_config["arrow"] = "1"
-    end
+    pfQuest_config["arrow"] = pfQuest_config["arrow"] == "1" and "0" or "1"
+    pfQuestConfig:Changed("arrow")
     return
   end
 
-  -- argument: show
+  -- argument: config
   if arg1 == "config" then
-    if pfQuestConfig then
-      pfQuestConfig:Show()
-    end
+    pfQuestConfig:Open()
     return
   end
 

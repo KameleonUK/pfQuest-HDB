@@ -58,9 +58,8 @@ function changelog:HasUnread()
 end
 
 function changelog:UpdateButton()
-  local button = pfQuestConfig and pfQuestConfig.changelog
-  if not button or not button.unreadBorder then return end
-  if self:HasUnread() then button.unreadBorder:Show() else button.unreadBorder:Hide() end
+  local button = pfQuestConfig.changelog -- on the options page
+  if button then button:SetText(self:HasUnread() and "Changelog |cff33ffcc(new)|r" or "Changelog") end
 end
 
 function changelog:MarkRead()
@@ -86,7 +85,7 @@ function changelog:Announce()
     end
   end
   if updated then
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpfQuest|r updated. Open Settings > Changelog to see what's new.")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpfQuest|r updated. Type /db config and press Changelog to see what's new.")
   end
   self:UpdateButton()
 end
@@ -99,7 +98,7 @@ function changelog:Show()
     f:SetWidth(580)
     f:SetHeight(430)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-    f:SetFrameStrata("DIALOG")
+    f:SetFrameStrata("FULLSCREEN_DIALOG") -- above the options window, which can open it
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")

@@ -15,9 +15,6 @@ local GetTime = GetTime
 local UnitLevel = UnitLevel
 
 pfQuest = CreateFrame("Frame")
-pfQuest.RebuildConfigUI = function()
-  return pfQuestConfig:RebuildConfigUI()
-end
 pfQuest.icons = {}
 pfQuest_global = pfQuest_global or {}
 
@@ -1458,7 +1455,8 @@ hooksecurefunc("QuestLog_Update", function()
     end
   end
 
-  if pfQuest_config["questlogbuttons"] == "1" then
+  -- buttonOnline: the setting may have been switched on since login
+  if pfQuest_config["questlogbuttons"] == "1" and pfQuest.buttonOnline then
     -- UI refreshes must only read the mapping maintained by UpdateQuestlog.
     -- Native link lookup/row selection here can trigger more quest-log events.
     local selectedQlogID = compat.GetQuestLogSelection()

@@ -18,6 +18,7 @@ local REQUIRED = {
   "IsLeftControlKeyDown",
   "IsRightControlKeyDown",
   "hooksecurefunc",
+  "InterfaceOptions_AddCategory",
 }
 
 local function resolve(path)
