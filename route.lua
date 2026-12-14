@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- Performance: cache frequently-used globals
 local pairs = pairs
 local floor, ceil, sqrt, abs = math.floor, math.ceil, math.sqrt, math.abs

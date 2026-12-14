@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- This file can be used to manually overwrite or add contents to the db
 -- which weren't detect by the extractor. Make sure to write proper comments
 -- and include as much information as possible, as this should be only the

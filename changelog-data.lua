@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- Published history and explicitly labeled development notes.
 pfQuestChangelog:Register("pfQuest", {
 { ["version"] = "0.2.0-beta.6", ["date"] = "2026-10-23", ["notes"] = {

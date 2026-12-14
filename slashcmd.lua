@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- multi api compat
 local compat = pfQuestCompat
 

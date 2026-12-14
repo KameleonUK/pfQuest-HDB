@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- Shared presentation; each edition supplies only its own small release list.
 pfQuestChangelog = { sources = {} }
 local changelog = pfQuestChangelog

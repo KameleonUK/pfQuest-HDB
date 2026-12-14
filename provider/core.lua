@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- Native asynchronous SQLite provider used by pfQuest's HDB adapter.
 -- Embedded providers replace the legacy separate provider addon.
 -- Turtle loads its combined database after the base addon; do not open vanilla too.

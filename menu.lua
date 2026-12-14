@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- Performance: cache frequently-used globals
 local pairs = pairs
 local getn = table.getn

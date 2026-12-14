@@ -1,5 +1,7 @@
 # pfQuest-HDB
 
+> **ClassicAPI edition.** This is a fork of [rivi-s/pfQuest-HDB](https://github.com/rivi-s/pfQuest-HDB) that requires the [ClassicAPI](https://github.com/brues-code/ClassicAPI) DLL as well as HearthDB. `main` mirrors upstream; the changes are on the `classicapi` branch. Please report problems with this edition here, not to the original author.
+
 pfQuest maps, tracker, journal, browser, and gathering tracking with an English SQLite database supplied through HearthDB.
 
 HDB requests data as needed instead of loading the full gameplay database into Lua at login. Queries run asynchronously, but result decoding, map work, and garbage collection can still cause pauses. First-time results may arrive after a short delay and are cached for the session.

@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- Custom Icons for Specific Nodes
 --
 -- This file contains custom icon definitions for specific nodes in the game.

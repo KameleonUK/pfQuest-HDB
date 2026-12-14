@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- some abstraction to allow multi-client code
 local _, _, _, client = GetBuildInfo()
 client = client or 11200

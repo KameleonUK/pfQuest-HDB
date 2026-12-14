@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 local function ParseVersion(label)
   label = tostring(label or "")
   local _, _, major, minor, patch, alpha = string.find(

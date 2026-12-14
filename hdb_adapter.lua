@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- One background batch per frame, shared fairly by the HDB consumers.
 -- GetTime is fixed for a rendered frame in the client; no GC controls used.
 pfQuestHDBWork = { keys = { "decode", "pins", "map", "extend", "tracking", "starters" }, waiting = {}, cursor = 0 }

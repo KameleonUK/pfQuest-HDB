@@ -1,3 +1,4 @@
+if PFQUEST_CLASSICAPI_MISSING then return end
 -- Old provider addons can survive ZIP extraction or custom Git updates.
 -- Keep them from opening another database or replacing the embedded API.
 pfQuestHDBCompat = {}
