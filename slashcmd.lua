@@ -429,11 +429,10 @@ SlashCmdList["PFDB"] = function(input, editbox)
     return
   end
 
-  -- argument: lock
-  if arg1 == "lock" then
-    pfQuest_config.lock = not pfQuest_config.lock or nil
+  -- former switches, now only in the settings
+  if arg1 == "lock" or arg1 == "arrow" or arg1 == "announce" then
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffccpf|cffffffffQuest Tracker: " .. (pfQuest_config.lock and "Locked" or "Unlocked")
+      "|cff33ffccpf|cffffffffQuest|r: this is now in Game Menu > AddOn Options > pfQuest. Type /db config to open it."
     )
     return
   end
@@ -443,13 +442,6 @@ SlashCmdList["PFDB"] = function(input, editbox)
     if pfJournal then
       pfJournal:Show()
     end
-    return
-  end
-
-  -- argument: arrow
-  if arg1 == "arrow" then
-    pfQuest_config["arrow"] = pfQuest_config["arrow"] == "1" and "0" or "1"
-    pfQuestConfig:Changed("arrow")
     return
   end
 
