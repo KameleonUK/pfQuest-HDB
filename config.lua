@@ -99,6 +99,9 @@ pfQuest_defconfig = {
   { text = L["Include Quest Starters"], default = "0", type = "checkbox", config = "routestarter" },
   { text = "Navigation Arrow", type = "header", page = "routes" },
   { text = L["Show Arrow Along Routes"], default = "1", type = "checkbox", config = "arrow" },
+  { text = "Waypoints", type = "header", page = "routes" },
+  { text = "Set A Waypoint With Ctrl+Click On The Map", default = "1", type = "checkbox", config = "waypointclick" },
+  { text = "Follow A City Guard's Directions", default = "1", type = "checkbox", config = "guardarrow", note = "Waypoints and directions show the arrow even when the quest arrow is off. Right-click the arrow to stop following one. Type /way for more." },
 
   { text = "Quest Tracker", type = "header", page = "tracker" },
   { text = L["Enable Quest Tracker"], default = "1", type = "checkbox", config = "showtracker" },
@@ -112,6 +115,7 @@ pfQuest_defconfig = {
   { text = L["Enable Quest Link Support"], default = "1", type = "checkbox", config = "questlinks" },
   { text = "Tooltips", type = "header", page = "tracker" },
   { text = L["Show Tooltips"], default = "1", type = "checkbox", config = "showtooltips", tooltip = "Quest progress on creatures and objects" },
+  { text = "Show Party Members On The Same Quest", default = "1", type = "checkbox", config = "showpartyquests", note = "On the tooltips of the tracker and the map icons. Party members don't need pfQuest for this, but have to be near you." },
   { text = L["Show Help On Tooltips"], default = "1", type = "checkbox", config = "tooltiphelp" },
 }
 

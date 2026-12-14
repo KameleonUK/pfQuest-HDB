@@ -176,6 +176,12 @@ local function ShowTooltip()
           GameTooltip:AddLine(" ")
         end
       end
+
+      local members = pfQuest:GetGroupOnQuest(this.node.questid)
+      if members then
+        GameTooltip:AddLine("Also on this quest: " .. members, 0.8, 0.8, 0.8, 1)
+        GameTooltip:AddLine(" ")
+      end
     end
 
     GameTooltip:AddLine(this.tooltip, 1, 1, 1)

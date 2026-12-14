@@ -50,6 +50,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
     DEFAULT_CHAT_FRAME:AddMessage(
       "|cff33ffcc/db|cffffffff quests |cffcccccc - " .. pfQuest_Loc["Show all quests on map"]
     )
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/way|cffffffff 45 62 |cffcccccc - Set a waypoint for the arrow (/way for more)")
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff clean |cffcccccc - " .. pfQuest_Loc["Clean Map"])
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff reset |cffcccccc - " .. pfQuest_Loc["Reset Map"])
     DEFAULT_CHAT_FRAME:AddMessage(

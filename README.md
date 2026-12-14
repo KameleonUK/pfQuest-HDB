@@ -16,7 +16,7 @@ Read the [setup, updating, troubleshooting, and hitch-capture guide](https://git
 
 ## Features and reports
 
-Quest objectives and turn-ins appear on the world map and minimap. Settings are under Game Menu > AddOn Options > pfQuest (or `/db config`). Use `/db show` for the browser, `/db journal` for the journal, and `/pfqhdb` for provider status.
+Quest objectives and turn-ins appear on the world map and minimap. Settings are under Game Menu > AddOn Options > pfQuest (or `/db config`). Use `/way 45 62` or Ctrl+click on the map to set a waypoint, `/db show` for the browser, `/db journal` for the journal, and `/pfqhdb` for provider status.
 
 [Report an issue](https://github.com/rivi-s/pfQuest-HDB/issues) with addon/DLL versions, quest or entity ID, character level/faction, map name, coordinates, and whether the problem affects an offer, objective, or turn-in. Use the [report checklist](https://github.com/rivi-s/pfQuest-HDB/blob/main/SUPPORT.md#report-a-problem) for details.
 

@@ -75,6 +75,26 @@ function pfQuest:GetDatabaseURL()
   return url
 end
 
+-- The group members who are on a quest, as colored names, or nil. The client only
+-- knows this of players who are near.
+function pfQuest:GetGroupOnQuest(questid)
+  questid = tonumber(questid)
+  if not questid or pfQuest_config["showpartyquests"] == "0" then return nil end
+
+  local unit, count = "party", GetNumPartyMembers()
+  if GetNumRaidMembers() > 0 then unit, count = "raid", GetNumRaidMembers() end
+  local names = {}
+  for i = 1, count do
+    local member = unit .. i
+    if not UnitIsUnit(member, "player") and C_QuestLog.IsUnitOnQuest(member, questid) then
+      local _, class = UnitClass(member)
+      local c = class and RAID_CLASS_COLORS[class] or NORMAL_FONT_COLOR
+      insert(names, format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, UnitName(member) or UNKNOWN))
+    end
+  end
+  return getn(names) > 0 and concat(names, ", ") or nil
+end
+
 function pfQuest:Debug(msg)
   -- only show debug output if enabled
   if not pfQuest_config.debug and pfQuest.debugwin then

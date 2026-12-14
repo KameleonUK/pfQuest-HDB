@@ -622,6 +622,10 @@ function pfMap:ShowTooltip(meta, tooltip)
         tooltip:AddLine("|cffaaaaaa- |r" .. qlvlstr .. qminstr, 0.8, 0.8, 0.8)
       end
     end
+
+    -- map icons only: creature tooltips list the party's progress themselves
+    local members = not tooltip:HasUnit() and not tooltip:HasGameObject() and pfQuest:GetGroupOnQuest(meta["questid"])
+    if members then tooltip:AddLine("|cffaaaaaa- |rAlso on this quest: " .. members, 0.8, 0.8, 0.8) end
   else
     -- handle non-quest objects
     if meta["item"][1] and meta["itemid"] and not meta["itemlink"] then

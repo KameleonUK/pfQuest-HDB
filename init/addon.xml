@@ -18,6 +18,7 @@
   <Include file="..\hdb_adapter.lua" />
   <Include file="..\quest.lua" />
   <Include file="..\route.lua" />
+  <Include file="..\waypoint.lua" />
   <Include file="..\tracker.lua" />
   <Include file="..\browser.lua" />
   <Include file="..\journal.lua" />

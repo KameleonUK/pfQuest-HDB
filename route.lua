@@ -275,6 +275,7 @@ pfQuest.route.IsTarget = function(node)
 end
 
 local lastpos, completed = 0, 0
+local guidePoints = {}
 local function TargetKey(data)
   if not data then return nil end
   local node = data[3]
@@ -432,21 +433,33 @@ pfQuest.route:SetScript("OnUpdate", function()
     this.recalculate = nil
   end
 
+  -- A waypoint or a guard's directions (waypoint.lua) come before the nearest
+  -- quest, but not before one that was picked as the target.
+  local guide = not wrongmap and not targetTitle and this:UpdateGuide() or nil
+  if (this.guideTarget and true) ~= (guide and true) then this.firstnode = nil end
+  this.guideTarget = guide
+  local points = this.coords
+  if guide then
+    guidePoints[1] = guide
+    points = guidePoints
+  end
+
   -- show arrow when route exists and is stable
   if
     not wrongmap
-    and not this.targetMissing
-    and this.coords[1]
-    and this.coords[1][4]
+    and (guide or not this.targetMissing)
+    and points[1]
+    and points[1][4]
     and not this.arrow:IsShown()
-    and pfQuest_config["arrow"] == "1"
+    and (guide or pfQuest_config["arrow"] == "1")
     and GetTime() > completed + 1
   then
     this.arrow:Show()
   end
 
   -- abort without any nodes or distances
-  if this.targetMissing or not this.coords[1] or not this.coords[1][4] or pfQuest_config["routes"] == "0" then
+  if not guide and this.targetMissing or not points[1] or not points[1][4] or pfQuest_config["routes"] == "0"
+    or guide and (guide[1] < 0 or guide[1] > 100 or guide[2] < 0 or guide[2] > 100) then
     ClearPath(objectivepath)
     ClearPath(playerpath)
     ClearPath(mplayerpath)
@@ -454,20 +467,20 @@ pfQuest.route:SetScript("OnUpdate", function()
   end
 
   -- check first node for changes
-  if this.firstnode ~= tostring(this.coords[1][1] .. this.coords[1][2]) then
-    this.firstnode = tostring(this.coords[1][1] .. this.coords[1][2])
+  if this.firstnode ~= tostring(points[1][1] .. points[1][2]) then
+    this.firstnode = tostring(points[1][1] .. points[1][2])
 
     -- recalculate objective paths
-    local route = { [1] = this.coords[1] }
+    local route = { [1] = points[1] }
     local blacklist = { [1] = true }
-    for i = 2, table.getn(this.coords) do
+    for i = 2, table.getn(points) do
       if route[i - 1] then -- make sure the route was not blacklisted
-        route[i] = GetNearest(route[i - 1][1], route[i - 1][2], this.coords, blacklist)
+        route[i] = GetNearest(route[i - 1][1], route[i - 1][2], points, blacklist)
       end
 
       -- remove other item requirement gameobjects of same type from route
       if route[i] and route[i][3] and route[i][3].itemreq then
-        for id, data in ipairs(this.coords) do
+        for id, data in ipairs(points) do
           if
             not blacklist[id]
             and data[1]
@@ -518,11 +531,11 @@ pfQuest.route:SetScript("OnUpdate", function()
       -- draw player-to-object path
       ClearPath(playerpath)
       ClearPath(mplayerpath)
-      DrawLine(playerpath, px, py, this.coords[1][1], this.coords[1][2], true)
+      DrawLine(playerpath, px, py, points[1][1], points[1][2], true)
 
       -- also draw minimap path if enabled
       if pfQuest_config["routeminimap"] == "1" then
-        DrawLine(mplayerpath, px, py, this.coords[1][1], this.coords[1][2], true, true)
+        DrawLine(mplayerpath, px, py, points[1][1], points[1][2], true, true)
       end
     end
   end
@@ -565,6 +578,10 @@ pfQuest.route.arrow:SetScript("OnDragStop", function()
   this:StopMovingOrSizing()
 end)
 
+pfQuest.route.arrow:SetScript("OnMouseUp", function()
+  if arg1 == "RightButton" and this.parent.guideTarget then this.parent:DismissGuide() end
+end)
+
 local invalid, lasttarget, target, cell
 local xplayer, yplayer, wrongmap
 local xDelta, yDelta, dir, angle
@@ -582,7 +599,8 @@ pfQuest.route.arrow:SetScript("OnUpdate", function()
   -- A disabled arrow must stop before any position, texture, or model work.
   -- This also makes configuration changes take effect immediately instead of
   -- waiting for the invalid-route debounce below.
-  if pfQuest_config["arrow"] ~= "1" then
+  local guide = this.parent.guideTarget
+  if pfQuest_config["arrow"] ~= "1" and not guide then
     invalid = nil
     this:Hide()
     return
@@ -597,7 +615,7 @@ pfQuest.route.arrow:SetScript("OnUpdate", function()
 
   xplayer, yplayer = pfMap:GetPlayerPosition()
   wrongmap = xplayer == 0 and yplayer == 0 and true or nil
-  target = not this.parent.targetMissing and this.parent.coords and this.parent.coords[1]
+  target = guide or not this.parent.targetMissing and this.parent.coords and this.parent.coords[1]
     and this.parent.coords[1][4] and this.parent.coords[1] or nil
 
   -- disable arrow on invalid map/route
@@ -659,6 +677,7 @@ pfQuest.route.arrow:SetScript("OnUpdate", function()
 
   -- recalculate values on target change
   if target ~= lasttarget then
+    this.distance.number = nil
     -- calculate difficulty color
     color = defcolor
     if tonumber(target[3]["qlvl"]) then
@@ -692,9 +711,10 @@ pfQuest.route.arrow:SetScript("OnUpdate", function()
   end
 
   -- only refresh distance text on change
-  local distance = floor(target[4] * 10) / 10
+  local distance = target.yards and floor(target.yards) or floor(target[4] * 10) / 10
   if distance ~= this.distance.number then
-    this.distance:SetText("|cffaaaaaa" .. pfQuest_Loc["Distance"] .. ": " .. string.format("%.1f", distance))
+    this.distance:SetText("|cffaaaaaa" .. pfQuest_Loc["Distance"] .. ": "
+      .. string.format(target.yards and "%d yd" or "%.1f", distance))
     this.distance.number = distance
   end
 
